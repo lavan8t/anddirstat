@@ -9,40 +9,36 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -52,19 +48,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.kd.anddirstat.model.CompactNode
-import com.kd.anddirstat.ui.components.AppIconCache
 import com.kd.anddirstat.util.FileUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.withContext
-import android.provider.Settings
+
+private const val MORPH_PHASE_MS = 500f
 
 @Composable
 fun TreemapCanvas(
     rootNode: CompactNode,
     rootPath: String,
     selectedNode: CompactNode?,
-    selectedNodes: Set<CompactNode> = emptySet(),
     resetKey: Int = 0,
     externalScale: Float? = null,
     isDark: Boolean = true,
@@ -77,7 +74,6 @@ fun TreemapCanvas(
     onNodeSelected: (CompactNode, String, Offset?, androidx.compose.ui.geometry.Rect?, androidx.compose.ui.graphics.Color?) -> Unit = { _, _, _, _, _ -> },
     onDismissPopup: () -> Unit = {},
     onFocusRectChanged: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null,
-    onToggleSelectNode: ((CompactNode, String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -105,7 +101,6 @@ fun TreemapCanvas(
 
     val currentScaleState = rememberUpdatedState(scale)
     val currentOffsetState = rememberUpdatedState(offset)
-    val toggleSelectNode by rememberUpdatedState(onToggleSelectNode)
 
     val glRenderer = remember { TreemapGLRenderer(context) }
     var glSurfaceViewRef by remember { mutableStateOf<GLSurfaceView?>(null) }
@@ -119,6 +114,7 @@ fun TreemapCanvas(
     LaunchedEffect(reduceMotion) { glRenderer.setEntranceEnabled(!reduceMotion) }
 
     val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
     val marginDp = 10.dp
     val marginPx = with(density) { marginDp.toPx() }
 
@@ -127,7 +123,7 @@ fun TreemapCanvas(
     val topSpacePx = with(density) { topSpaceDp.toPx() }
 
     val navBarBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val bottomSpaceDp = if (isLandscape) 12.dp else navBarBottomDp + 64.dp + marginDp
+    val bottomSpaceDp = if (isLandscape) 12.dp else navBarBottomDp + 54.dp + marginDp
     val bottomSpacePx = with(density) { bottomSpaceDp.toPx() }
 
     val leftSpaceDp = marginDp
@@ -140,6 +136,12 @@ fun TreemapCanvas(
     val precalculatedTiles = remember { mutableStateOf<List<TreemapTile>>(emptyList()) }
     val quadtree = remember { mutableStateOf<TreemapQuadtree?>(null) }
     val tileListId = System.identityHashCode(precalculatedTiles.value)
+
+    var settledTiles by remember { mutableStateOf<List<TreemapTile>>(emptyList()) }
+    var activeMorphTiles by remember { mutableStateOf<List<MorphTile>?>(null) }
+    var pendingTargetTiles by remember { mutableStateOf<List<TreemapTile>>(emptyList()) }
+    var currentMorphProgress by remember { mutableFloatStateOf(1f) }
+    var morphGeneration by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(cacheKey, rootNode, rootPath, isDark) {
         val usableW = (canvasSize.width.toFloat() - leftSpacePx - rightSpacePx).coerceAtLeast(100f)
@@ -164,21 +166,9 @@ fun TreemapCanvas(
         precalculatedTiles.value.associateBy { it.node }
     }
 
-    // Glow grows with the falling tiles, then its reach tracks zoom. Strength is constant
-    // per element so the border reads the same regardless of tile size.
-    var glowProgress by remember { mutableStateOf(if (reduceMotion) 1f else 0f) }
-    val glowSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
-    LaunchedEffect(tileListId) {
-        if (precalculatedTiles.value.isEmpty()) return@LaunchedEffect
-        if (reduceMotion) {
-            glowProgress = 1f
-        } else {
-            glowProgress = 0f
-            animate(0f, 1f, animationSpec = glowSpec) { value, _ ->
-                glowProgress = value
-            }
-        }
-    }
+    var entranceElapsedMs by remember { mutableFloatStateOf(if (reduceMotion) -1f else 0f) }
+    var entranceStartTimeMs by remember { mutableLongStateOf(0L) }
+    var entranceActive by remember { mutableStateOf(false) }
 
     val selectedTile = remember(selectedNode, nodeToTileMap) {
         if (selectedNode == null) null else nodeToTileMap[selectedNode]
@@ -256,28 +246,123 @@ fun TreemapCanvas(
         glSurfaceViewRef?.requestRender()
     }
 
-    var entranceActive by remember { mutableStateOf(false) }
+    LaunchedEffect(canvasSize, topSpacePx, bottomSpacePx, leftSpacePx, rightSpacePx) {
+        glRenderer.setContentBounds(
+            leftSpacePx,
+            topSpacePx,
+            canvasSize.width.toFloat() - rightSpacePx,
+            canvasSize.height.toFloat() - bottomSpacePx
+        )
+        glSurfaceViewRef?.requestRender()
+    }
 
     LaunchedEffect(tileListId) {
-        if (precalculatedTiles.value.isNotEmpty()) {
-            withContext(Dispatchers.Default) {
-                glRenderer.updateTiles(precalculatedTiles.value)
-            }
+        val tiles = precalculatedTiles.value
+        if (tiles.isEmpty()) return@LaunchedEffect
+
+        if (settledTiles.isEmpty()) {
+            // First display: upload geometry immediately without blocking on PackageManager icon
+            // decoding, start the entrance right away, then populate launcher icons in background.
+            settledTiles = tiles
+            pendingTargetTiles = tiles
+            activeMorphTiles = null
+            currentMorphProgress = 1f
+            withContext(Dispatchers.Default) { glRenderer.updateTiles(tiles, includeAtlas = false) }
             if (!reduceMotion) {
-                glRenderer.startEntrance()
+                entranceElapsedMs = 0f
+                entranceStartTimeMs = glRenderer.startEntrance()
                 entranceActive = true
+            } else {
+                entranceElapsedMs = -1f
             }
             glSurfaceViewRef?.requestRender()
+            if (tiles.any { it.pkgName != null }) {
+                withContext(Dispatchers.IO) { glRenderer.updateTiles(tiles, includeAtlas = true) }
+                glSurfaceViewRef?.requestRender()
+            }
+            return@LaunchedEffect
+        }
+
+        val liveMorph = activeMorphTiles
+        val liveProgress = currentMorphProgress
+        val diff = withContext(Dispatchers.Default) {
+            val startTiles = if (liveMorph != null && liveProgress < 0.999f) {
+                TreemapDiff.snapshotAt(liveMorph, liveProgress)
+            } else {
+                settledTiles
+            }
+            TreemapDiff.computeTreemapMorph(startTiles, tiles, underlayTiles = settledTiles)
+        }
+
+        if (diff.addedCount == 0 && diff.removedCount == 0 && diff.grownCount == 0 && diff.movedOrResizedCount == 0 && liveMorph == null) {
+            // Theme/filter recomputation with identical geometry: snap to the new colours.
+            morphGeneration = 0 // cancel any morph still running from an earlier update
+            settledTiles = tiles
+            pendingTargetTiles = tiles
+            activeMorphTiles = null
+            currentMorphProgress = 1f
+            withContext(Dispatchers.Default) { glRenderer.updateTiles(tiles) }
+            glSurfaceViewRef?.requestRender()
+            return@LaunchedEffect
+        }
+
+        pendingTargetTiles = tiles
+        activeMorphTiles = diff.morphTiles
+        currentMorphProgress = 0f
+        withContext(Dispatchers.Default) { glRenderer.updateMorphTiles(diff.morphTiles) }
+        entranceActive = false
+        entranceElapsedMs = -1f
+        glRenderer.clearEntrance()
+
+        if (reduceMotion) {
+            settledTiles = tiles
+            activeMorphTiles = null
+            currentMorphProgress = 1f
+            glRenderer.setMorphState(1f)
+            glSurfaceViewRef?.requestRender()
+        } else {
+            morphGeneration++
         }
     }
 
-    LaunchedEffect(entranceActive) {
-        if (!entranceActive) return@LaunchedEffect
-        val deadline = System.currentTimeMillis() + 1400L
-        while (System.currentTimeMillis() < deadline) {
-            glSurfaceViewRef?.requestRender()
-            delay(16L)
+    LaunchedEffect(morphGeneration) {
+        if (morphGeneration == 0) return@LaunchedEffect
+        val startTime = android.os.SystemClock.elapsedRealtime()
+        var running = true
+        while (running) {
+            withFrameNanos {
+                val elapsed = (android.os.SystemClock.elapsedRealtime() - startTime).toFloat()
+                val p = (elapsed / MORPH_PHASE_MS).coerceIn(0f, 1f)
+                val eased = if (p < 0.5f) {
+                    4f * p * p * p
+                } else {
+                    val inv = -2f * p + 2f
+                    1f - (inv * inv * inv) / 2f
+                }
+                currentMorphProgress = eased
+                glRenderer.setMorphState(eased)
+                glSurfaceViewRef?.requestRender()
+                if (elapsed >= MORPH_PHASE_MS) running = false
+            }
         }
+        settledTiles = pendingTargetTiles
+        activeMorphTiles = null
+        currentMorphProgress = 1f
+        glRenderer.setMorphState(1f)
+        glSurfaceViewRef?.requestRender()
+    }
+
+    LaunchedEffect(entranceActive, entranceStartTimeMs) {
+        if (!entranceActive) return@LaunchedEffect
+        while (entranceActive) {
+            withFrameNanos {
+                val elapsed = (android.os.SystemClock.elapsedRealtime() - entranceStartTimeMs).toFloat()
+                entranceElapsedMs = elapsed
+                glSurfaceViewRef?.requestRender()
+                if (elapsed >= TreemapEntrancePhysics.TOTAL_MS) entranceActive = false
+            }
+        }
+        entranceElapsedMs = -1f
         entranceActive = false
         glSurfaceViewRef?.requestRender()
     }
@@ -294,16 +379,14 @@ fun TreemapCanvas(
         }
     }
 
-    var glidingTile by remember { mutableStateOf<TreemapTile?>(null) }
-    var glidingTouchPos by remember { mutableStateOf<Offset?>(null) }
-
-    val primaryColor = MaterialTheme.colorScheme.primary
+    val currentSelectedNode by rememberUpdatedState(selectedNode)
+    val currentOnNodeSelected by rememberUpdatedState(onNodeSelected)
+    val currentOnDismissPopup by rememberUpdatedState(onDismissPopup)
 
     val gestureModifier = if (isInteractive) {
-        Modifier.pointerInput(tileListId, quadtree.value, selectedNode) {
+        Modifier.pointerInput(tileListId, quadtree.value) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
-                val downTime = System.currentTimeMillis()
                 val downPos = down.position
 
                 fun getTileAt(touchOffset: Offset): TreemapTile? {
@@ -343,10 +426,36 @@ fun TreemapCanvas(
                 }
 
                 val initialTile = getTileAt(downPos)
-                var tooltipActive = false
+                val touchSlopPx = viewConfiguration.touchSlop
                 var hadMultiTouch = false
-                var hasMovedOutOfInitialTile = false
-                val longPressActivationTimeout = 220L
+                var hasMoved = false
+                var longPressActive = false
+                var gestureEnded = false
+                var lastScrubbedTile: TreemapTile? = null
+
+                fun selectTile(tile: TreemapTile, touchPos: Offset?) {
+                    val curScale = currentScaleState.value
+                    val curOff = currentOffsetState.value
+                    val screenLeft = tile.left * curScale + curOff.x
+                    val screenTop = tile.top * curScale + curOff.y
+                    val screenW = tile.width * curScale
+                    val screenH = tile.height * curScale
+                    val tileRect = androidx.compose.ui.geometry.Rect(screenLeft, screenTop, screenLeft + screenW, screenTop + screenH)
+                    currentOnNodeSelected(tile.node, tile.path, touchPos, tileRect, tile.baseColor)
+                }
+
+                // Trigger live scrubbing popup on long-press even if finger holds completely still
+                val longPressJob = scope.launch {
+                    delay(400L)
+                    if (!gestureEnded && !hadMultiTouch && !hasMoved) {
+                        longPressActive = true
+                        if (initialTile != null) {
+                            lastScrubbedTile = initialTile
+                            triggerCrispHaptic(context)
+                            selectTile(initialTile, downPos)
+                        }
+                    }
+                }
 
                 while (true) {
                     val event = awaitPointerEvent()
@@ -357,11 +466,8 @@ fun TreemapCanvas(
                     if (pressedPointers >= 2) {
                         // Strictly Two-Finger Zoom and Pan
                         hadMultiTouch = true
-                        tooltipActive = false
-                        if (glidingTile != null) {
-                            glidingTile = null
-                            glidingTouchPos = null
-                        }
+                        longPressActive = false
+                        longPressJob.cancel()
 
                         val p0 = pressedChanges[0]
                         val p1 = pressedChanges[1]
@@ -416,35 +522,30 @@ fun TreemapCanvas(
                         event.changes.forEach { it.consume() }
                     } else if (totalPointers > 1) {
                         hadMultiTouch = true
-                        tooltipActive = false
-                        if (glidingTile != null) {
-                            glidingTile = null
-                            glidingTouchPos = null
+                        longPressJob.cancel()
+                    } else if (pressedPointers == 1 && !hadMultiTouch) {
+                        val pos = pressedChanges.first().position
+                        if (longPressActive) {
+                            event.changes.forEach { it.consume() }
+                            val hoveredTile = getTileAt(pos)
+                            if (hoveredTile != null && hoveredTile.node !== lastScrubbedTile?.node) {
+                                lastScrubbedTile = hoveredTile
+                                triggerCrispHaptic(context)
+                                selectTile(hoveredTile, pos)
+                            }
+                        } else if ((pos - downPos).getDistance() > touchSlopPx) {
+                            hasMoved = true
+                            longPressJob.cancel()
                         }
                     }
 
-                    fun selectTile(tile: TreemapTile, touchPos: Offset?) {
-                        val curScale = currentScaleState.value
-                        val curOff = currentOffsetState.value
-                        val screenLeft = tile.left * curScale + curOff.x
-                        val screenTop = tile.top * curScale + curOff.y
-                        val screenW = tile.width * curScale
-                        val screenH = tile.height * curScale
-                        val tileRect = androidx.compose.ui.geometry.Rect(screenLeft, screenTop, screenLeft + screenW, screenTop + screenH)
-                        onNodeSelected(tile.node, tile.path, touchPos, tileRect, tile.baseColor)
-                    }
-
                     if (pressedPointers == 0) {
-                        val elapsed = System.currentTimeMillis() - downTime
-                        tooltipActive = false
-                        glidingTile = null
-                        glidingTouchPos = null
-
-                        if (!hadMultiTouch && !hasMovedOutOfInitialTile && elapsed < longPressActivationTimeout) {
+                        gestureEnded = true
+                        longPressJob.cancel()
+                        if (!longPressActive && !hadMultiTouch && !hasMoved) {
                             when {
-                                selectedNode != null && initialTile?.node != selectedNode -> onDismissPopup()
-                                selectedNode != null -> selectTile(initialTile!!, downPos)
-                                initialTile == null -> onDismissPopup()
+                                initialTile == null -> currentOnDismissPopup()
+                                currentSelectedNode == initialTile.node -> currentOnDismissPopup()
                                 else -> {
                                     triggerCrispHaptic(context)
                                     selectTile(initialTile, downPos)
@@ -452,36 +553,6 @@ fun TreemapCanvas(
                             }
                         }
                         break
-                    } else if (pressedPointers == 1 && !hadMultiTouch && totalPointers == 1) {
-                        val change = pressedChanges.first()
-                        val now = System.currentTimeMillis()
-                        val elapsedSinceDown = now - downTime
-                        val curTile = getTileAt(change.position)
-
-                        if (!tooltipActive) {
-                            if (curTile != initialTile) {
-                                hasMovedOutOfInitialTile = true
-                            }
-
-                            if (elapsedSinceDown >= longPressActivationTimeout && !hasMovedOutOfInitialTile && curTile == initialTile && initialTile != null) {
-                                tooltipActive = true
-                                glidingTile = initialTile
-                                triggerCrispHaptic(context)
-                                if (toggleSelectNode != null) {
-                                    onDismissPopup()
-                                    toggleSelectNode?.invoke(initialTile.node, initialTile.path)
-                                } else {
-                                    selectTile(initialTile, change.position)
-                                }
-                            }
-                        } else {
-                            if (curTile != null && curTile != glidingTile) {
-                                triggerCrispHaptic(context)
-                                glidingTile = curTile
-                                if (toggleSelectNode != null) toggleSelectNode?.invoke(curTile.node, curTile.path)
-                                else selectTile(curTile, change.position)
-                            }
-                        }
                     }
                 }
             }
@@ -516,103 +587,11 @@ fun TreemapCanvas(
                 }
         )
 
-        // Progressive blur bound to the treemap transform: only perimeter tiles contribute,
-        // so the margin continues the tile colours without a static image or per-tile overlay.
-        if (precalculatedTiles.value.isNotEmpty() && glowProgress > 0f) {
-            Canvas(modifier = Modifier.fillMaxSize().blur(18.dp)) {
-                val curScale = currentScaleState.value
-                val curOff = currentOffsetState.value
-                // Glow fills from the treemap border to the device edges; no base surface shows.
-                val glowAlpha = 0.85f * glowProgress
-                val overlap = 4f * curScale
-                val eps = 4f
-                val rightBound = canvasSize.width.toFloat() - rightSpacePx
-                val bottomBound = canvasSize.height.toFloat() - bottomSpacePx
-
-                for (tile in precalculatedTiles.value) {
-                    val isTop = tile.top <= topSpacePx + eps
-                    val isBottom = tile.top + tile.height >= bottomBound - eps
-                    val isLeft = tile.left <= leftSpacePx + eps
-                    val isRight = tile.left + tile.width >= rightBound - eps
-                    if (!isTop && !isBottom && !isLeft && !isRight) continue
-
-                    val sLeft = tile.left * curScale + curOff.x
-                    val sTop = tile.top * curScale + curOff.y
-                    val sW = tile.width * curScale
-                    val sH = tile.height * curScale
-                    if (sLeft + sW < -overlap || sLeft > size.width + overlap ||
-                        sTop + sH < -overlap || sTop > size.height + overlap) continue
-
-                    val color = tile.baseColor.copy(alpha = glowAlpha)
-                    // Edge tiles extend their colour to the screen edge; corners cover the gaps.
-                    val t = (sTop + overlap).coerceAtLeast(0f)
-                    val b = (sTop + sH - overlap).coerceAtMost(size.height)
-                    val l = (sLeft + overlap).coerceAtLeast(0f)
-                    val r = (sLeft + sW - overlap).coerceAtMost(size.width)
-
-                    if (isTop && t > 0f) {
-                        drawRect(color, Offset(sLeft.coerceAtLeast(0f), 0f), Size((sW + overlap).coerceAtLeast(1f), t))
-                    }
-                    if (isBottom && b < size.height) {
-                        drawRect(color, Offset(sLeft.coerceAtLeast(0f), b), Size((sW + overlap).coerceAtLeast(1f), size.height - b))
-                    }
-                    if (isLeft && l > 0f) {
-                        drawRect(color, Offset(0f, sTop.coerceAtLeast(0f)), Size(l, (sH + overlap).coerceAtLeast(1f)))
-                    }
-                    if (isRight && r < size.width) {
-                        drawRect(color, Offset(r, sTop.coerceAtLeast(0f)), Size(size.width - r, (sH + overlap).coerceAtLeast(1f)))
-                    }
-                    if (isTop && isLeft) drawRect(color, Offset(0f, 0f), Size(l, t))
-                    if (isTop && isRight) drawRect(color, Offset(r, 0f), Size(size.width - r, t))
-                    if (isBottom && isLeft) drawRect(color, Offset(0f, b), Size(l, size.height - b))
-                    if (isBottom && isRight) drawRect(color, Offset(r, b), Size(size.width - r, size.height - b))
-                }
-            }
-        }
-
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .then(gestureModifier)
-        ) {
-            val hasMarkedNodes = selectedNodes.isNotEmpty()
-
-            if (hasMarkedNodes) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val curScale = currentScaleState.value
-                    val curOff = currentOffsetState.value
-
-                    if (hasMarkedNodes) {
-                        for (node in selectedNodes) {
-                            val tile = nodeToTileMap[node] ?: continue
-                            val sLeft = tile.left * curScale + curOff.x
-                            val sTop = tile.top * curScale + curOff.y
-                            val sW = tile.width * curScale
-                            val sH = tile.height * curScale
-                            if (sLeft + sW < 0f || sLeft > size.width || sTop + sH < 0f || sTop > size.height) continue
-
-                            val drawW = maxOf(1f, sW)
-                            val drawH = maxOf(1f, sH)
-                            val minDim = minOf(drawW, drawH)
-                            val strokeW = if (minDim < 8f) maxOf(1f, minDim * 0.25f) else if (minDim < 20f) 2.0f else 2.5f
-                            val halfStroke = strokeW / 2f
-
-                            drawRect(
-                                color = primaryColor.copy(alpha = 0.35f),
-                                topLeft = Offset(sLeft, sTop),
-                                size = Size(drawW, drawH)
-                            )
-                            drawRect(
-                                color = primaryColor,
-                                topLeft = Offset(sLeft + halfStroke, sTop + halfStroke),
-                                size = Size(maxOf(1f, drawW - strokeW), maxOf(1f, drawH - strokeW)),
-                                style = Stroke(width = strokeW)
-                            )
-                        }
-                    }
-                }
-            }
-        }
+        )
 
         // Status bar subtle scrim for icon legibility
         val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
