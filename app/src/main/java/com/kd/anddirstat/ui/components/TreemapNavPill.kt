@@ -1,20 +1,29 @@
 package com.kd.anddirstat.ui.components
 
+import android.view.HapticFeedbackConstants
+import android.view.View
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -34,6 +43,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.HorizontalFloatingToolbar
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -45,18 +60,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.roundToInt
 import com.kd.anddirstat.model.AppDestinations
 import com.kd.anddirstat.model.CompactNode
+import com.kd.anddirstat.tabular
 import com.kd.anddirstat.util.FileUtils
 
 private data class NavItemData(
@@ -72,7 +92,10 @@ private val NAV_ITEMS = listOf(
     NavItemData("Discover", "search", AppDestinations.DISCOVER)
 )
 
-private val PORTRAIT_NAV_ITEMS = NAV_ITEMS.take(3)
+/** Light, crisp keypad-press haptic that respects the system haptic toggle. */
+private fun performKeypadHaptic(view: View) {
+    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+}
 
 /**
  * Landscape Nameless Navigation Rail with AndDirStat Branded Logo Header.
@@ -91,6 +114,7 @@ fun TreemapNavRail(
     onDeleteSelected: () -> Unit = {}
 ) {
     val haptic = LocalHapticFeedback.current
+    val view = LocalView.current
     val layoutDirection = LocalLayoutDirection.current
     val cutoutStart = WindowInsets.displayCutout.asPaddingValues().calculateStartPadding(layoutDirection)
     val hasStaged = stagedQueueCount > 0
@@ -167,8 +191,8 @@ fun TreemapNavRail(
                                             contentColor = MaterialTheme.colorScheme.onError
                                         ) {
                                             Text(
-                                                text = "$stagedQueueCount",
-                                                style = MaterialTheme.typography.labelSmall,
+                                                text = FileUtils.formatCount(stagedQueueCount),
+                                                style = MaterialTheme.typography.labelSmall.tabular(),
                                                 fontWeight = FontWeight.Bold
                                             )
                                         }
@@ -214,8 +238,8 @@ fun TreemapNavRail(
                                 MaterialSymbol("close", active = true, size = 18.dp, tint = MaterialTheme.colorScheme.onSurface)
                             }
                             Text(
-                                text = "${selectedTreeNodes.size}",
-                                style = MaterialTheme.typography.labelSmall,
+                                text = FileUtils.formatCount(selectedTreeNodes.size),
+                                style = MaterialTheme.typography.labelSmall.tabular(),
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -263,7 +287,7 @@ fun TreemapNavRail(
                                 .clip(RoundedCornerShape(18.dp))
                                 .background(animBg)
                                 .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    performKeypadHaptic(view)
                                     onNavigate(item.destination)
                                 }
                         ) {
@@ -301,7 +325,7 @@ fun TreemapNavRail(
                         .clip(RoundedCornerShape(18.dp))
                         .background(settingsBg)
                         .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            performKeypadHaptic(view)
                             onNavigate(AppDestinations.SETTINGS)
                         }
                 ) {
@@ -318,8 +342,10 @@ fun TreemapNavRail(
 }
 
 /**
- * Portrait Navigation Pill (Bottom floating pill with spring animations).
+ * Official Material 3 Expressive HorizontalFloatingToolbar navigation bar
+ * with subtle dynamic color tinting and light keypad-press haptics.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun TreemapNavPill(
     isLandscape: Boolean,
@@ -327,6 +353,7 @@ fun TreemapNavPill(
     onBack: () -> Unit = {},
     modifier: Modifier = Modifier,
     currentDestination: String = AppDestinations.TREE,
+    accentColor: Color? = null,
     stagedQueueCount: Int = 0,
     stagedReclaimableBytes: Long = 0L,
     onOpenReviewSheet: () -> Unit = {},
@@ -339,362 +366,336 @@ fun TreemapNavPill(
     predictiveBackTargetDestination: String = AppDestinations.TREE
 ) {
     val haptic = LocalHapticFeedback.current
+    val view = LocalView.current
     val context = LocalContext.current
     val hasStaged = stagedQueueCount > 0
     val hasLegacySelection = selectedTreeNodes.isNotEmpty() && currentDestination == AppDestinations.TREE
     val hasSelection = hasStaged || hasLegacySelection
 
-    // If on Settings screen: only show Back button + Settings icon & name
-    if (currentDestination == AppDestinations.SETTINGS) {
-        Surface(
-            modifier = modifier,
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            shadowElevation = 0.dp,
-            tonalElevation = 6.dp
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                AppTooltip(text = "Back") {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(CircleShape)
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onBack()
-                            }
-                    ) {
-                        MaterialSymbol(
-                            name = "arrow_back",
-                            active = false,
-                            size = 24.dp,
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
+    val baseSurface = MaterialTheme.colorScheme.surfaceContainerHigh
+    val pillContainerColor by animateColorAsState(
+        targetValue = if (accentColor != null) {
+            lerp(baseSurface, accentColor, 0.14f).copy(alpha = 0.92f)
+        } else {
+            baseSurface.copy(alpha = 0.92f)
+        },
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow),
+        label = "navPillSurface"
+    )
+    val pillBorderColor by animateColorAsState(
+        targetValue = if (accentColor != null) {
+            lerp(MaterialTheme.colorScheme.outlineVariant, accentColor, 0.35f).copy(alpha = 0.55f)
+        } else {
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+        },
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow),
+        label = "navPillBorder"
+    )
+    val baseIndicator = MaterialTheme.colorScheme.secondaryContainer
+    val activeIndicatorColor by animateColorAsState(
+        targetValue = if (accentColor != null) {
+            lerp(baseIndicator, accentColor, 0.28f)
+        } else {
+            baseIndicator
+        },
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow),
+        label = "navActiveIndicator"
+    )
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .height(42.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.secondaryContainer)
-                        .padding(horizontal = 16.dp)
-                ) {
-                    MaterialSymbol(
-                        name = "settings",
-                        active = true,
-                        size = 24.dp,
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Settings",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
-        return
-    }
+    val isSubScreen = currentDestination == AppDestinations.SETTINGS || currentDestination == AppDestinations.ABOUT
+    val selectedIndex = NAV_ITEMS.indexOfFirst { it.destination == currentDestination }
+    val slotWidth = 52.dp
+    val slotHeight = 42.dp
+    val slotGap = 4.dp
+    val toolbarPadding = 6.dp
+    val indicatorOffset by animateDpAsState(
+        targetValue = (slotWidth + slotGap) * selectedIndex.coerceAtLeast(0),
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+        label = "navSlidingIndicator"
+    )
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Left Pill: Treemap, Explorer, Usage
-        Surface(
-            modifier = Modifier.animateContentSize(
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMedium
-                )
-            ),
-            shape = if (hasSelection) RoundedCornerShape(24.dp) else CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            shadowElevation = 0.dp,
-            tonalElevation = 6.dp
+        // Temporary contextual actions float above the borderless nav row
+        AnimatedVisibility(
+            visible = hasSelection,
+            enter = expandVertically(spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)) + fadeIn(spring(stiffness = Spring.StiffnessMedium)),
+            exit = shrinkVertically(spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)) + fadeOut(spring(stiffness = Spring.StiffnessMedium))
         ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 4.dp
             ) {
-                AnimatedVisibility(
-                    visible = hasSelection,
-                    enter = expandVertically(spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)) + fadeIn(spring(stiffness = Spring.StiffnessMedium)),
-                    exit = shrinkVertically(spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)) + fadeOut(spring(stiffness = Spring.StiffnessMedium))
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     if (hasStaged) {
                         Row(
-                            modifier = Modifier
-                                .padding(start = 6.dp, end = 6.dp, top = 2.dp, bottom = 8.dp)
-                                .fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                        .clickable {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            onClearStaged()
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    MaterialSymbol("close", active = true, size = 18.dp, tint = MaterialTheme.colorScheme.onSurface)
-                                }
-                                Column {
-                                    Text(
-                                        text = "$stagedQueueCount staged",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        text = "${FileUtils.formatFileSize(stagedReclaimableBytes, context)} reclaimable",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
+                            Box(
                                 modifier = Modifier
-                                    .height(34.dp)
+                                    .size(34.dp)
                                     .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primaryContainer)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onOpenReviewSheet()
-                                    }
-                                    .padding(horizontal = 14.dp)
+                                        onClearStaged()
+                                    },
+                                contentAlignment = Alignment.Center
                             ) {
-                                MaterialSymbol("delete", active = true, size = 18.dp, tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                                Spacer(modifier = Modifier.width(4.dp))
+                                MaterialSymbol("close", active = true, size = 18.dp, tint = MaterialTheme.colorScheme.onSurface)
+                            }
+                            Column {
                                 Text(
-                                    text = "Review",
-                                    style = MaterialTheme.typography.labelMedium,
+                                    text = "${FileUtils.formatCount(stagedQueueCount)} staged",
+                                    style = MaterialTheme.typography.labelLarge.tabular(),
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = "${FileUtils.formatFileSize(stagedReclaimableBytes, context)} reclaimable",
+                                    style = MaterialTheme.typography.labelMedium.tabular(),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
                                 )
                             }
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .height(34.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer)
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onOpenReviewSheet()
+                                }
+                                .padding(horizontal = 14.dp)
+                        ) {
+                            MaterialSymbol("delete", active = true, size = 18.dp, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Review",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
                         }
                     } else if (hasLegacySelection) {
                         val totalBytes = remember(selectedTreeNodes) { selectedTreeNodes.keys.sumOf { it.size } }
                         Row(
-                            modifier = Modifier
-                                .padding(start = 6.dp, end = 6.dp, top = 2.dp, bottom = 8.dp)
-                                .fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                        .clickable {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            onClearSelection()
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    MaterialSymbol("close", active = true, size = 18.dp, tint = MaterialTheme.colorScheme.onSurface)
-                                }
-                                Column {
-                                    Text(
-                                        text = "${selectedTreeNodes.size} selected",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        text = FileUtils.formatFileSize(totalBytes, context),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
+                            Box(
                                 modifier = Modifier
-                                    .height(34.dp)
+                                    .size(34.dp)
                                     .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.error)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                                     .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        onDeleteSelected()
-                                    }
-                                    .padding(horizontal = 14.dp)
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onClearSelection()
+                                    },
+                                contentAlignment = Alignment.Center
                             ) {
-                                MaterialSymbol("delete", active = true, size = 18.dp, tint = MaterialTheme.colorScheme.onError)
-                                Spacer(modifier = Modifier.width(4.dp))
+                                MaterialSymbol("close", active = true, size = 18.dp, tint = MaterialTheme.colorScheme.onSurface)
+                            }
+                            Column {
                                 Text(
-                                    text = "Delete",
-                                    style = MaterialTheme.typography.labelMedium,
+                                    text = "${FileUtils.formatCount(selectedTreeNodes.size)} selected",
+                                    style = MaterialTheme.typography.labelLarge.tabular(),
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onError
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = FileUtils.formatFileSize(totalBytes, context),
+                                    style = MaterialTheme.typography.labelMedium.tabular(),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
                                 )
                             }
                         }
-                    }
-                }
 
-                val density = LocalDensity.current
-                val slotWidth = 48.dp
-                val slotHeight = 42.dp
-                val slotSpacing = 4.dp
-                val slotPitchPx = with(density) { (slotWidth + slotSpacing).toPx() }
-
-                val targetIndex = remember(currentDestination) {
-                    NavPillHelper.getDestinationIndex(currentDestination)
-                }
-                val backTargetIndex = remember(predictiveBackTargetDestination) {
-                    NavPillHelper.getDestinationIndex(predictiveBackTargetDestination)
-                }
-
-                val effectiveTargetIndex = remember(targetIndex, backTargetIndex, predictiveBackProgress, isPredictiveBackActive) {
-                    NavPillHelper.calculateEffectiveIndex(
-                        currentIndex = targetIndex,
-                        targetIndex = backTargetIndex,
-                        predictiveBackProgress = predictiveBackProgress,
-                        isPredictiveBackActive = isPredictiveBackActive
-                    )
-                }
-
-                val animatedIndicatorIndex by animateFloatAsState(
-                    targetValue = if (effectiveTargetIndex >= 0f) effectiveTargetIndex else 0f,
-                    animationSpec = if (isPredictiveBackActive) {
-                        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessHigh)
-                    } else {
-                        spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
-                    },
-                    label = "navIndicatorOffset"
-                )
-
-                val indicatorAlpha by animateFloatAsState(
-                    targetValue = if (effectiveTargetIndex >= 0f) 1f else 0f,
-                    animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
-                    label = "navIndicatorAlpha"
-                )
-
-                Box(
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    // Single sliding fill background indicator
-                    Box(
-                        modifier = Modifier
-                            .offset {
-                                IntOffset(
-                                    x = (animatedIndicatorIndex * slotPitchPx).roundToInt(),
-                                    y = 0
-                                )
-                            }
-                            .size(width = slotWidth, height = slotHeight)
-                            .clip(CircleShape)
-                            .graphicsLayer { alpha = indicatorAlpha }
-                            .background(MaterialTheme.colorScheme.secondaryContainer)
-                    )
-
-                    // Fixed-pitch navigation icons
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(slotSpacing),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        PORTRAIT_NAV_ITEMS.forEach { item ->
-                            val isSelected = currentDestination == item.destination
-                            val animTint by animateColorAsState(
-                                targetValue = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
-                                label = "iconTint"
-                            )
-
-                            AppTooltip(text = item.label) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(width = slotWidth, height = slotHeight)
-                                        .clip(CircleShape)
-                                        .clickable {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            onNavigate(item.destination)
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    MaterialSymbol(
-                                        name = item.icon,
-                                        active = isSelected,
-                                        size = 24.dp,
-                                        tint = animTint
-                                    )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .height(34.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.error)
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onDeleteSelected()
                                 }
-                            }
+                                .padding(horizontal = 14.dp)
+                        ) {
+                            MaterialSymbol("delete", active = true, size = 18.dp, tint = MaterialTheme.colorScheme.onError)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Delete",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onError
+                            )
                         }
                     }
                 }
             }
         }
 
-        // Right Pill: Discover
-        val isDiscover = currentDestination == AppDestinations.DISCOVER
-        val discoverBg by animateColorAsState(
-            targetValue = if (isDiscover) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-            label = "discoverBg"
-        )
-        val discoverTint by animateColorAsState(
-            targetValue = if (isDiscover) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-            animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
-            label = "discoverTint"
-        )
+        // Official Material 3 Expressive HorizontalFloatingToolbar with smooth sliding active indicator
+        // and animated transition between the 4-tab bar and Settings / About back bar (retop-inspired).
+        HorizontalFloatingToolbar(
+            expanded = true,
+            colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
+                toolbarContainerColor = pillContainerColor,
+                toolbarContentColor = MaterialTheme.colorScheme.onSurface
+            ),
+            contentPadding = PaddingValues(toolbarPadding),
+            shape = FloatingToolbarDefaults.ContainerShape,
+            modifier = Modifier
+                .padding(horizontal = 12.dp)
+                .height(slotHeight + toolbarPadding * 2)
+        ) {
+            AnimatedContent(
+                targetState = isSubScreen,
+                transitionSpec = {
+                    (fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) +
+                        scaleIn(initialScale = 0.92f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow))) togetherWith
+                        (fadeOut(spring(stiffness = Spring.StiffnessMedium)) +
+                            scaleOut(targetScale = 0.92f, animationSpec = spring(stiffness = Spring.StiffnessMedium)))
+                },
+                label = "navToolbarState"
+            ) { showBackBar ->
+                if (showBackBar) {
+                    val subIcon = if (currentDestination == AppDestinations.ABOUT) "info" else "settings"
+                    val subLabel = if (currentDestination == AppDestinations.ABOUT) "About" else "Settings"
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(slotGap)
+                    ) {
+                        IconButton(
+                            onClick = {
+                                performKeypadHaptic(view)
+                                onBack()
+                            },
+                            modifier = Modifier
+                                .size(width = slotWidth, height = slotHeight)
+                                .semantics {
+                                    contentDescription = "Back"
+                                    role = Role.Button
+                                }
+                        ) {
+                            AppTooltip(text = "Back") {
+                                MaterialSymbol(
+                                    name = "arrow_back",
+                                    active = false,
+                                    size = 22.dp,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
 
-        AppTooltip(text = "Discover") {
-            Surface(
-                shape = CircleShape,
-                color = discoverBg,
-                shadowElevation = 0.dp,
-                tonalElevation = 6.dp,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onNavigate(AppDestinations.DISCOVER)
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .height(slotHeight)
+                                .clip(CircleShape)
+                                .background(activeIndicatorColor)
+                                .padding(horizontal = 16.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                MaterialSymbol(
+                                    name = subIcon,
+                                    active = true,
+                                    size = 20.dp,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                                Text(
+                                    text = subLabel,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    maxLines = 1
+                                )
+                            }
+                        }
                     }
-            ) {
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = 8.dp, vertical = 8.dp)
-                        .size(48.dp, 42.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    MaterialSymbol(name = "search", active = isDiscover, size = 22.dp, tint = discoverTint)
+                } else {
+                    // Sliding indicator pill behind the 4 navigation slots (retop BottomPillBar pattern)
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        if (selectedIndex >= 0) {
+                            Box(
+                                modifier = Modifier
+                                    .offset(x = indicatorOffset)
+                                    .size(width = slotWidth, height = slotHeight)
+                                    .clip(CircleShape)
+                                    .background(activeIndicatorColor)
+                            )
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(slotGap)
+                        ) {
+                            NAV_ITEMS.forEach { item ->
+                                val isSelected = currentDestination == item.destination
+                                val animTint by animateColorAsState(
+                                    targetValue = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+                                    label = "navIconTint"
+                                )
+                                val iconScale by animateFloatAsState(
+                                    targetValue = if (isSelected) 1.06f else 1.0f,
+                                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                                    label = "navIconScale"
+                                )
+
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(width = slotWidth, height = slotHeight)
+                                        .clip(CircleShape)
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null,
+                                            onClick = {
+                                                performKeypadHaptic(view)
+                                                onNavigate(item.destination)
+                                            }
+                                        )
+                                        .semantics {
+                                            contentDescription = item.label
+                                            role = Role.Tab
+                                            selected = isSelected
+                                        }
+                                ) {
+                                    AppTooltip(text = item.label) {
+                                        Box(modifier = Modifier.graphicsLayer { scaleX = iconScale; scaleY = iconScale }) {
+                                            MaterialSymbol(
+                                                name = item.icon,
+                                                active = isSelected,
+                                                size = 22.dp,
+                                                tint = animTint
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

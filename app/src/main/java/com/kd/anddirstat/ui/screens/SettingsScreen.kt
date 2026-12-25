@@ -31,11 +31,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -73,12 +73,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.edit
+import androidx.core.content.pm.PackageInfoCompat
 import com.kd.anddirstat.AccentColor
 import com.kd.anddirstat.AppTheme
 import com.kd.anddirstat.GoogleSansFlexTitleAndFamily
 import com.kd.anddirstat.GoogleSansFlexTitleDirStatFamily
 import com.kd.anddirstat.R
+import com.kd.anddirstat.tabular
 import com.kd.anddirstat.ui.components.MaterialSymbol
+import com.kd.anddirstat.ui.components.dynamicNavBarBottomPadding
+import com.kd.anddirstat.ui.components.dynamicStatusBarTopPadding
+import com.kd.anddirstat.ui.components.topScrollFade
+import com.kd.anddirstat.ui.components.verticalScrollbar
 import com.kd.anddirstat.util.AppNotifier
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -106,7 +112,6 @@ fun SettingsScreen(onBack: () -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Transparent)
-            .statusBarsPadding()
             .padding(start = cutoutStart)
     ) {
         SettingsView(
@@ -158,8 +163,18 @@ fun SettingsView(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val packageInfo = remember(context) {
+        try {
+            context.packageManager.getPackageInfo(context.packageName, 0)
+        } catch (_: Exception) {
+            null
+        }
+    }
+    val versionName = packageInfo?.versionName ?: "1.0.6"
+    val versionCode = packageInfo?.let { PackageInfoCompat.getLongVersionCode(it) } ?: 6L
     val prefs = remember { context.getSharedPreferences("anddirstat_prefs", Context.MODE_PRIVATE) }
     val isUnder4Gb = remember { FileUtils.isUnder4GbRam(context) }
+    val listState = rememberLazyListState()
     var lowRamOptimizations by remember {
         mutableStateOf(prefs.getBoolean("low_ram_optimizations", false))
     }
@@ -190,11 +205,21 @@ fun SettingsView(
     val bottomShape = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
     val singleShape = RoundedCornerShape(24.dp)
 
+    val cardColors = ListItemDefaults.colors(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    )
+
     LazyColumn(
+        state = listState,
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Transparent),
-        contentPadding = PaddingValues(top = 16.dp, bottom = 116.dp),
+            .background(Color.Transparent)
+            .topScrollFade(listState.canScrollBackward)
+            .verticalScrollbar(listState),
+        contentPadding = PaddingValues(
+            top = dynamicStatusBarTopPadding(16.dp),
+            bottom = dynamicNavBarBottomPadding(76.dp)
+        ),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         // Appearance Header
@@ -240,9 +265,7 @@ fun SettingsView(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 },
-                colors = ListItemDefaults.colors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer
-                ),
+                colors = cardColors,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp)
@@ -287,13 +310,10 @@ fun SettingsView(
                             onCheckedChange = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 onToggleDynamicTheme(it)
-                            },
-                            colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary)
+                            }
                         )
                     },
-                    colors = ListItemDefaults.colors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer
-                    ),
+                    colors = cardColors,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp)
@@ -339,9 +359,7 @@ fun SettingsView(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     },
-                    colors = ListItemDefaults.colors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer
-                    ),
+                    colors = cardColors,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp)
@@ -409,9 +427,7 @@ fun SettingsView(
                             Text("Grant", style = MaterialTheme.typography.labelMedium)
                         }
                     },
-                    colors = ListItemDefaults.colors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer
-                    ),
+                    colors = cardColors,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp)
@@ -467,13 +483,10 @@ fun SettingsView(
                             onCheckedChange = {
                                 lowRamOptimizations = it
                                 prefs.edit { putBoolean("low_ram_optimizations", it) }
-                            },
-                            colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary)
+                            }
                         )
                     },
-                    colors = ListItemDefaults.colors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer
-                    ),
+                    colors = cardColors,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp)
@@ -523,9 +536,7 @@ fun SettingsView(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 },
-                colors = ListItemDefaults.colors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer
-                ),
+                colors = cardColors,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp)
@@ -564,9 +575,7 @@ fun SettingsView(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     },
-                    colors = ListItemDefaults.colors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer
-                    ),
+                    colors = cardColors,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp)
@@ -579,87 +588,6 @@ fun SettingsView(
                         }
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-            }
-        }
-
-        // App name & version footer + GitHub Button
-        item {
-            Spacer(modifier = Modifier.height(36.dp))
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.ic_appbar),
-                    contentDescription = "AndDirStat",
-                    modifier = Modifier
-                        .height(65.dp)
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Text(
-                        text = "And",
-                        fontFamily = GoogleSansFlexTitleAndFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = "DirStat",
-                        fontFamily = GoogleSansFlexTitleDirStatFamily,
-                        fontWeight = FontWeight.Light,
-                        fontSize = 16.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Spacer(modifier = Modifier.height(3.dp))
-                Text(
-                    text = "v1.0.0 Android Directory Statistics",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            try {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/lavan8t/AndDirStat")))
-                            } catch (_: Exception) {}
-                        }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 26.dp, vertical = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        MaterialSymbol(
-                            name = "github",
-                            active = true,
-                            size = 22.dp,
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "lavan8t/AndDirStat",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        MaterialSymbol(
-                            name = "open_in_new",
-                            active = true,
-                            size = 18.dp,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
             }
         }
     }
@@ -768,7 +696,7 @@ fun SettingsView(
             containerColor = MaterialTheme.colorScheme.surface
         ) {
             Column(
-                modifier = Modifier.padding(bottom = 32.dp, top = 8.dp),
+                modifier = Modifier.padding(top = 8.dp, bottom = dynamicNavBarBottomPadding(32.dp)),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
@@ -827,6 +755,7 @@ fun SettingsSelectionBottomSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val haptic = LocalHapticFeedback.current
+    val scrollState = rememberScrollState()
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -835,8 +764,9 @@ fun SettingsSelectionBottomSheet(
     ) {
         Column(
             modifier = Modifier
-                .verticalScroll(rememberScrollState())
-                .padding(vertical = 16.dp),
+                .verticalScroll(scrollState)
+                .verticalScrollbar(scrollState)
+                .padding(top = 16.dp, bottom = dynamicNavBarBottomPadding(16.dp)),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(

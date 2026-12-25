@@ -2,6 +2,7 @@ package com.kd.anddirstat.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -9,14 +10,18 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,7 +43,7 @@ import com.kd.anddirstat.ui.components.MaterialSymbol
 import com.kd.anddirstat.ui.components.AnimatedAppTitle
 import com.kd.anddirstat.util.StorageVolumeInfo
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun TreemapScreen(
     rootNode: CompactNode,
@@ -60,6 +65,7 @@ fun TreemapScreen(
     onNavigate: (String) -> Unit,
     onRescanClick: () -> Unit,
     onSettingsClick: () -> Unit,
+    onAboutClick: () -> Unit = {},
     onSelectVolume: (StorageVolumeInfo) -> Unit,
     onOpenCustomDriveDialog: () -> Unit,
     onToggleShowSystemOS: (Boolean) -> Unit,
@@ -109,70 +115,82 @@ fun TreemapScreen(
                 }
             }
 
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f),
-                tonalElevation = 6.dp,
-                shadowElevation = 8.dp
+            // Official Material 3 Expressive Connected Button Group (minimal 2.dp gap)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Box {
-                        IconButton(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                showFilterMenu = true
-                            },
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            MaterialSymbol(
-                                name = "filter_list",
-                                active = true,
-                                size = 20.dp,
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-
-                        FilterDropdownMenu(
-                            expanded = showFilterMenu,
-                            onDismissRequest = { showFilterMenu = false },
-                            showSystemOS = showSystemOS,
-                            onToggleShowSystemOS = onToggleShowSystemOS,
-                            showSystemApps = showSystemApps,
-                            onToggleShowSystemApps = onToggleShowSystemApps,
-                            showFreeSpace = showFreeSpace,
-                            onToggleShowFreeSpace = onToggleShowFreeSpace,
-                            showHiddenFiles = showHiddenFiles,
-                            onToggleShowHiddenFiles = onToggleShowHiddenFiles
+                Box {
+                    ToggleButton(
+                        checked = showFilterMenu,
+                        onCheckedChange = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showFilterMenu = true
+                        },
+                        shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
+                        colors = ToggleButtonDefaults.toggleButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                        contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier.size(width = 42.dp, height = 40.dp)
+                    ) {
+                        MaterialSymbol(
+                            name = "filter_list",
+                            active = showFilterMenu,
+                            size = 20.dp,
+                            tint = if (showFilterMenu) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                         )
                     }
 
-                    Box {
-                        IconButton(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                showActionMenu = true
-                            },
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            MaterialSymbol(
-                                name = "more_vert",
-                                active = true,
-                                size = 20.dp,
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
+                    FilterDropdownMenu(
+                        expanded = showFilterMenu,
+                        onDismissRequest = { showFilterMenu = false },
+                        showSystemOS = showSystemOS,
+                        onToggleShowSystemOS = onToggleShowSystemOS,
+                        showSystemApps = showSystemApps,
+                        onToggleShowSystemApps = onToggleShowSystemApps,
+                        showFreeSpace = showFreeSpace,
+                        onToggleShowFreeSpace = onToggleShowFreeSpace,
+                        showHiddenFiles = showHiddenFiles,
+                        onToggleShowHiddenFiles = onToggleShowHiddenFiles
+                    )
+                }
 
-                        ActionDropdownMenu(
-                            expanded = showActionMenu,
-                            onDismissRequest = { showActionMenu = false },
-                            onRescanClick = onRescanClick,
-                            onSettingsClick = onSettingsClick
+                Box {
+                    ToggleButton(
+                        checked = showActionMenu,
+                        onCheckedChange = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showActionMenu = true
+                        },
+                        shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
+                        colors = ToggleButtonDefaults.toggleButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                        contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier.size(width = 42.dp, height = 40.dp)
+                    ) {
+                        MaterialSymbol(
+                            name = "more_vert",
+                            active = showActionMenu,
+                            size = 20.dp,
+                            tint = if (showActionMenu) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                         )
                     }
+
+                    ActionDropdownMenu(
+                        expanded = showActionMenu,
+                        onDismissRequest = { showActionMenu = false },
+                        onRescanClick = onRescanClick,
+                        onSettingsClick = onSettingsClick,
+                        onAboutClick = onAboutClick
+                    )
                 }
             }
         }

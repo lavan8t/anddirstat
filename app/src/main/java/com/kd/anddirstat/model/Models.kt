@@ -17,6 +17,7 @@ object AppDestinations {
 
     // Sub-destinations
     const val SETTINGS = "settings"
+    const val ABOUT = "about"
     const val CLEANER_DUPLICATES = "cleaner_duplicates"
     const val CLEANER_EMPTY_FOLDERS = "cleaner_empty_folders"
     const val CLEANER_SCREENSHOTS = "cleaner_screenshots"

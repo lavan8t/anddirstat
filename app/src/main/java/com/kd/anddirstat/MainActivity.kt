@@ -24,6 +24,7 @@ import com.kd.anddirstat.viewmodel.MainAppViewModel
 import com.kd.anddirstat.viewmodel.StorageFilterSettings
 import com.kd.anddirstat.viewmodel.StorageTreeViewModel
 import com.kd.anddirstat.viewmodel.StorageTreeViewModelFactory
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -32,6 +33,7 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateIntOffsetAsState
 import androidx.compose.animation.core.spring
@@ -44,6 +46,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
@@ -87,6 +90,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -96,9 +100,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -141,8 +147,11 @@ import com.kd.anddirstat.cleanup.StagedQueueItem
 import com.kd.anddirstat.ui.components.CleanupQueueReviewSheet
 import com.kd.anddirstat.ui.components.TreemapNavPill
 import com.kd.anddirstat.ui.components.ScanningBanner
+import com.kd.anddirstat.ui.components.rememberClearFocusAndHideKeyboard
 import com.kd.anddirstat.ui.components.TreeDeleteDialog
+import com.kd.anddirstat.ui.components.TreemapTilePopup
 import com.kd.anddirstat.ui.components.VolumeSelectionBottomSheet
+import com.kd.anddirstat.ui.screens.AboutScreen
 import com.kd.anddirstat.ui.screens.DiscoverView
 import com.kd.anddirstat.ui.screens.ExplorerView
 import com.kd.anddirstat.ui.screens.FileTypesView
@@ -161,6 +170,7 @@ import com.kd.anddirstat.util.FileUtils
 import com.kd.anddirstat.util.StorageTrendManager
 import com.kd.anddirstat.util.StorageVolumeInfo
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -237,6 +247,7 @@ fun MainApp(
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val clearFocusAndHideKeyboard = rememberClearFocusAndHideKeyboard()
     val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences("anddirstat_prefs", Context.MODE_PRIVATE) }
 
@@ -291,7 +302,7 @@ fun MainApp(
         val rootNode = treeState.rootNode
         val extensionStats = treeState.extensionStats
         val topFiles = treeState.topFiles
-        val isLoading = treeState.isLoading || (uiState.hasStoragePermission && rootNode == null)
+        val isLoading = treeState.isLoading
         val isBackgroundScanning = treeState.isBackgroundScanning
         val scanProgress = remember(treeState.scanPhase, treeState.scanDetail, treeState.scanProgress) {
             ScanProgress().apply {
@@ -309,22 +320,6 @@ fun MainApp(
         var activePopupOffset by remember { mutableStateOf(Offset.Zero) }
         var activePopupTileRect by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
         var activePopupTileColor by remember { mutableStateOf<Color?>(null) }
-        val scrimAlpha = remember { Animatable(0f) }
-        val scrimSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
-        var popupBackProgress by remember { mutableFloatStateOf(0f) }
-
-        fun dismissPopupAnimated() {
-            scope.launch {
-                scrimAlpha.animateTo(0f, scrimSpec)
-                mainAppViewModel.dismissPopup()
-                activePopupTileRect = null
-                popupBackProgress = 0f
-            }
-        }
-
-        LaunchedEffect(uiState.activePopupNode) {
-            if (uiState.activePopupNode == null) scrimAlpha.snapTo(0f)
-        }
 
         LaunchedEffect(uiState.selectedNode, uiState.selectedPath, selectedTouchOffset, selectedTileRect, selectedTileColor) {
             if (uiState.selectedNode != null && uiState.selectedPath != null) {
@@ -336,16 +331,6 @@ fun MainApp(
         }
         val isPopupVisible = uiState.selectedNode != null && uiState.selectedPath != null
 
-        fun openNode(node: CompactNode, path: String) {
-            val pkg = FileUtils.extractPackageName(node, path, context)
-            if (pkg != null) {
-                val intent = context.packageManager.getLaunchIntentForPackage(pkg)
-                if (intent != null) try { context.startActivity(intent) } catch (_: Exception) {}
-            } else {
-                FileUtils.openFile(context, FileUtils.resolveActualFile(path, context) ?: File(path))
-            }
-        }
-
         val navController = rememberNavController()
         val navBackStackEntry by navController.currentBackStackEntryAsState()
         val currentRoute = navBackStackEntry?.destination?.route ?: AppDestinations.TREE
@@ -353,6 +338,9 @@ fun MainApp(
 
         var isTreemapZoomed by remember { mutableStateOf(false) }
         var resetZoomKey by remember { mutableStateOf(0) }
+        var explorerScrollToTopTrigger by remember { mutableIntStateOf(0) }
+        var typesScrollToTopTrigger by remember { mutableIntStateOf(0) }
+        var discoverScrollToTopTrigger by remember { mutableIntStateOf(0) }
 
         fun clearTreeSelection() = mainAppViewModel.clearTreeSelection()
 
@@ -398,13 +386,18 @@ fun MainApp(
         }
 
         val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-        DisposableEffect(lifecycleOwner) {
+        DisposableEffect(lifecycleOwner, rootNode, uiState.hasStoragePermission, uiState.scanAppsSelected) {
             val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
                 if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                     FileUtils.AppUninstallerQueue.onResume(context)
                     mainAppViewModel.setPermissions(hasUsageAccess = FileUtils.checkUsageAccessPermission(context))
                     if (uiState.hasStoragePermission) {
-                        mainAppViewModel.setVolumes(FileUtils.getAvailableStorageVolumes(context))
+                        val volumes = FileUtils.getAvailableStorageVolumes(context)
+                        mainAppViewModel.setVolumes(volumes)
+                        if (rootNode != null) {
+                            // Pick up on-disk changes silently: never flash the scanner UI on resume.
+                            viewModel.refreshLazilyIfNeeded(volumes, uiState.scanAppsSelected, storageSettings())
+                        }
                     }
                 }
             }
@@ -412,12 +405,16 @@ fun MainApp(
             onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
         }
 
-        fun performScan(volumesToScan: List<StorageVolumeInfo>, scanApps: Boolean = uiState.scanAppsSelected) {
+        fun performScan(
+            volumesToScan: List<StorageVolumeInfo>,
+            scanApps: Boolean = uiState.scanAppsSelected,
+            silent: Boolean = false
+        ) {
             val effectiveScanApps = scanApps && FileUtils.checkUsageAccessPermission(context)
             if (!uiState.hasStoragePermission || (volumesToScan.isEmpty() && !effectiveScanApps)) return
             mainAppViewModel.setActiveVolume(if (volumesToScan.size == 1) volumesToScan.first() else null)
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            viewModel.performScan(volumesToScan, scanApps, storageSettings())
+            viewModel.performScan(volumesToScan, scanApps, storageSettings(), silent = silent)
         }
 
         fun removeDeletedNodes(deletedNodes: Set<CompactNode>) {
@@ -429,6 +426,7 @@ fun MainApp(
 
         fun requestScan() {
             if (!mainAppViewModel.uiState.value.hasStoragePermission) return
+            clearFocusAndHideKeyboard()
             val vols = FileUtils.getAvailableStorageVolumes(context)
             mainAppViewModel.setVolumes(vols)
             mainAppViewModel.setSelectedVolumeIds(vols.map { it.id }.toSet())
@@ -472,16 +470,12 @@ fun MainApp(
 
         PredictiveBackHandler(enabled = backTarget == BackTarget.NODE_POPUP) { progress ->
             try {
-                progress.collect { popupBackProgress = it.progress }
-                mainAppViewModel.dismissPopup()
-                activePopupTileRect = null
+                progress.collect {}
+                mainAppViewModel.onNodeSelected(null, null)
                 selectedTouchOffset = null
                 selectedTileRect = null
                 selectedTileColor = null
-                popupBackProgress = 0f
-            } catch (_: CancellationException) {
-                popupBackProgress = 0f
-            }
+            } catch (_: CancellationException) {}
         }
         PredictiveBackHandler(enabled = backTarget == BackTarget.TREE_SELECTION) { progress ->
             try { progress.collect {}; clearTreeSelection() } catch (_: CancellationException) {}
@@ -566,19 +560,21 @@ fun MainApp(
                                     resetZoomKey++
                                     isTreemapZoomed = false
                                 } else {
+                                    clearFocusAndHideKeyboard()
                                     navController.navigate(it)
                                 }
                             },
                             onRescanClick = { requestScan() },
-                            onSettingsClick = { navController.navigate(AppDestinations.SETTINGS) },
+                            onSettingsClick = { clearFocusAndHideKeyboard(); navController.navigate(AppDestinations.SETTINGS) },
+                            onAboutClick = { clearFocusAndHideKeyboard(); navController.navigate(AppDestinations.ABOUT) },
                             onSelectVolume = { vol -> mainAppViewModel.setActiveVolume(vol); mainAppViewModel.setSelectedVolumeIds(setOf(vol.id)); performScan(listOf(vol), scanApps = vol.isPrimary) },
-                            onOpenCustomDriveDialog = { mainAppViewModel.showVolumeSelectionDialog() },
+                            onOpenCustomDriveDialog = { clearFocusAndHideKeyboard(); mainAppViewModel.showVolumeSelectionDialog() },
                             onToggleShowSystemOS = { updateFilter(so = it); prefs.edit().putBoolean("show_system_os", it).apply() },
                             onToggleShowSystemApps = { updateFilter(sa = it); prefs.edit().putBoolean("show_system_apps", it).apply() },
                             onToggleShowFreeSpace = { updateFilter(fs = it); prefs.edit().putBoolean("show_free_space", it).apply() },
                             onToggleShowHiddenFiles = { updateFilter(hf = it); prefs.edit().putBoolean("show_hidden_files", it).apply() },
                             onClearSelection = { clearTreeSelection() },
-                            onRequestDeleteSelected = { mainAppViewModel.showTreeDeleteDialog() },
+                            onRequestDeleteSelected = { clearFocusAndHideKeyboard(); mainAppViewModel.showTreeDeleteDialog() },
                             onDismissPopup = { mainAppViewModel.onNodeSelected(null, null); selectedTouchOffset = null }
                         )
                     }
@@ -602,9 +598,10 @@ fun MainApp(
                                     },
                                     onNodesDeleted = { removeDeletedNodes(it) },
                                     onRefresh = { performScan(if (uiState.detectedVolumes.isNotEmpty()) uiState.detectedVolumes else FileUtils.getAvailableStorageVolumes(context)) },
-                                    onNavigateTo = { navController.navigate(it) },
+                                    onNavigateTo = { clearFocusAndHideKeyboard(); navController.navigate(it) },
                                     onDismissPopup = { mainAppViewModel.onNodeSelected(null, null); selectedTouchOffset = null },
                                     targetPath = uiState.explorerTargetPath,
+                                    scrollToTopTrigger = explorerScrollToTopTrigger,
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
@@ -629,8 +626,9 @@ fun MainApp(
                                         mainAppViewModel.onNodeSelected(node, path)
                                         selectedTouchOffset = lastTouchDown
                                     },
-                                    onNavigateTo = { navController.navigate(it) },
+                                    onNavigateTo = { clearFocusAndHideKeyboard(); navController.navigate(it) },
                                     onDismissPopup = { mainAppViewModel.onNodeSelected(null, null); selectedTouchOffset = null },
+                                    scrollToTopTrigger = typesScrollToTopTrigger,
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
@@ -682,7 +680,8 @@ fun MainApp(
                                     },
                                     onNodesDeleted = { removeDeletedNodes(it) },
                                     onRefresh = { performScan(if (uiState.detectedVolumes.isNotEmpty()) uiState.detectedVolumes else FileUtils.getAvailableStorageVolumes(context)) },
-                                    onNavigateTo = { navController.navigate(it) },
+                                    onNavigateTo = { clearFocusAndHideKeyboard(); navController.navigate(it) },
+                                    scrollToTopTrigger = discoverScrollToTopTrigger,
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
@@ -724,8 +723,14 @@ fun MainApp(
                             }
 
                             composable(AppDestinations.SETTINGS) {
-                                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainer) {
+                                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
                                         SettingsScreen(onBack = { navController.popBackStack() })
+                                    }
+                            }
+
+                            composable(AppDestinations.ABOUT) {
+                                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                                        AboutScreen(onBack = { navController.popBackStack() })
                                     }
                             }
 
@@ -781,7 +786,6 @@ fun MainApp(
                             rootNode = rootNode!!,
                             rootPath = uiState.activeVolume?.path?.absolutePath ?: rootNode!!.name,
                             selectedNode = uiState.selectedNode,
-                            selectedNodes = uiState.selectedTreeNodes.keys,
                             resetKey = resetZoomKey,
                             isDark = isDark,
                             pureBlack = pureBlack,
@@ -795,15 +799,12 @@ fun MainApp(
                                 selectedTileColor = tileColor
                             },
                             onDismissPopup = {
-                                dismissPopupAnimated()
+                                mainAppViewModel.onNodeSelected(null, null)
                                 selectedTouchOffset = null
                                 selectedTileRect = null
                                 selectedTileColor = null
                             },
                             onFocusRectChanged = { rect -> activePopupTileRect = rect },
-                            onToggleSelectNode = { node, path ->
-                                setTreeSelection(uiState.selectedTreeNodes + (node to path))
-                            },
                             modifier = Modifier.fillMaxSize()
                         )
 
@@ -813,37 +814,75 @@ fun MainApp(
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
-                                    .navigationBarsPadding()
-                                    .padding(bottom = 14.dp)
+                                    .fillMaxWidth()
                             ) {
-                                TreemapNavPill(
-                                    isLandscape = isLandscape,
-                                    currentDestination = currentRoute,
-                                    onBack = { navController.popBackStack() },
-                                    stagedQueueCount = uiState.stagedQueue.size,
-                                    stagedReclaimableBytes = CleanupQueueHelper.calculateTotalReclaimable(uiState.stagedQueue.values),
-                                    onOpenReviewSheet = { mainAppViewModel.showCleanupReviewSheet() },
-                                    onClearStaged = { mainAppViewModel.clearStaged() },
-                                    predictiveBackProgress = 0f,
-                                    isPredictiveBackActive = false,
-                                    predictiveBackTargetDestination = AppDestinations.TREE,
-                                    onNavigate = { dest ->
-                                        if (dest == currentRoute) {
-                                            if (dest == AppDestinations.TREE) {
-                                                resetZoomKey++
-                                                isTreemapZoomed = false
-                                            }
-                                        } else {
-                                            navController.navigate(dest) {
-                                                popUpTo(AppDestinations.TREE) {
-                                                    saveState = true
+                                // Smooth bottom edge fade on all tabs (including zoomed treemap)
+                                val scrimBase = MaterialTheme.colorScheme.surfaceContainer
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .fillMaxWidth()
+                                        .height(if (currentRoute == AppDestinations.TREE) 104.dp else 96.dp)
+                                        .background(
+                                            Brush.verticalGradient(
+                                                if (currentRoute == AppDestinations.TREE) {
+                                                    listOf(
+                                                        Color.Transparent,
+                                                        scrimBase.copy(alpha = 0.42f),
+                                                        scrimBase.copy(alpha = 0.82f)
+                                                    )
+                                                } else {
+                                                    listOf(
+                                                        Color.Transparent,
+                                                        scrimBase.copy(alpha = 0.88f),
+                                                        scrimBase
+                                                    )
                                                 }
-                                                launchSingleTop = true
-                                                restoreState = true
+                                            )
+                                        )
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .navigationBarsPadding()
+                                        .padding(bottom = 2.dp)
+                                ) {
+                                    TreemapNavPill(
+                                        isLandscape = isLandscape,
+                                        currentDestination = currentRoute,
+                                        accentColor = if (currentRoute == AppDestinations.TREE) activePopupTileColor else null,
+                                        onBack = { navController.popBackStack() },
+                                        stagedQueueCount = uiState.stagedQueue.size,
+                                        stagedReclaimableBytes = CleanupQueueHelper.calculateTotalReclaimable(uiState.stagedQueue.values),
+                                        onOpenReviewSheet = { clearFocusAndHideKeyboard(); mainAppViewModel.showCleanupReviewSheet() },
+                                        onClearStaged = { mainAppViewModel.clearStaged() },
+                                        predictiveBackProgress = 0f,
+                                        isPredictiveBackActive = false,
+                                        predictiveBackTargetDestination = AppDestinations.TREE,
+                                        onNavigate = { dest ->
+                                            if (dest == currentRoute) {
+                                                when (dest) {
+                                                    AppDestinations.TREE -> {
+                                                        resetZoomKey++
+                                                        isTreemapZoomed = false
+                                                    }
+                                                    AppDestinations.EXPLORER -> explorerScrollToTopTrigger++
+                                                    AppDestinations.TYPES -> typesScrollToTopTrigger++
+                                                    AppDestinations.DISCOVER -> discoverScrollToTopTrigger++
+                                                }
+                                            } else {
+                                                clearFocusAndHideKeyboard()
+                                                navController.navigate(dest) {
+                                                    popUpTo(AppDestinations.TREE) {
+                                                        saveState = true
+                                                    }
+                                                    launchSingleTop = true
+                                                    restoreState = true
+                                                }
                                             }
                                         }
-                                    }
-                                )
+                                    )
+                                }
                             }
 
                             ScanProgressBanner(
@@ -860,6 +899,12 @@ fun MainApp(
                         }
                     }
                 }
+                // Cache restore takes a few ms: show a plain surface instead of flashing the scanner.
+                else -> Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.surface)
+                )
             }
 
             if (uiState.showCleanupReviewSheet) {
@@ -898,7 +943,7 @@ fun MainApp(
                             mainAppViewModel.setTreeDeleting(false)
                             clearTreeSelection()
                             if (result.deletedCount > 0) {
-                                performScan(if (uiState.detectedVolumes.isNotEmpty()) uiState.detectedVolumes else FileUtils.getAvailableStorageVolumes(context))
+                                performScan(if (uiState.detectedVolumes.isNotEmpty()) uiState.detectedVolumes else FileUtils.getAvailableStorageVolumes(context), silent = true)
                             } else {
                                 result.blockReasons.firstOrNull()?.let { reason ->
                                     mainAppViewModel.setBlockReason(reason)
@@ -935,98 +980,62 @@ fun MainApp(
                 )
             }
 
-            if (uiState.activePopupNode != null && activePopupTileRect != null) {
-                val r = activePopupTileRect!!
-                val screenW = with(LocalDensity.current) { localConfiguration.screenWidthDp.dp.toPx() }
-                val screenH = with(LocalDensity.current) { localConfiguration.screenHeightDp.dp.toPx() }
-                val node = uiState.activePopupNode!!
-                val path = uiState.activePopupPath!!
-                val isApp = remember(node, path) { FileUtils.extractPackageName(node, path, context) != null }
-                val pkg = remember(node, path) { FileUtils.extractPackageName(node, path, context) }
-
-                LaunchedEffect(Unit) {
-                    popupBackProgress = 0f
-                    scrimAlpha.animateTo(1f, scrimSpec)
-                }
-                val popupAlpha = scrimAlpha.value * (1f - popupBackProgress)
-
-                val blockMaxW = with(LocalDensity.current) { minOf(screenW - 32f, 640f).toDp() }
-                Box(modifier = Modifier.fillMaxSize()) {
-                    Canvas(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                alpha = popupAlpha
-                                compositingStrategy = CompositingStrategy.Offscreen
-                            }
-                    ) {
-                        drawRect(Color.Black.copy(alpha = 0.70f), size = size)
-                        drawRect(
-                            Color.Transparent,
-                            topLeft = Offset(r.left, r.top),
-                            size = Size(r.width, r.height),
-                            blendMode = BlendMode.Clear
+            if (uiState.activePopupNode != null && uiState.activePopupPath != null) {
+                TreemapTilePopup(
+                    node = uiState.activePopupNode!!,
+                    path = uiState.activePopupPath!!,
+                    tileRect = activePopupTileRect,
+                    tileColor = activePopupTileColor,
+                    touchOffset = activePopupOffset,
+                    visible = isPopupVisible,
+                    onDismiss = {
+                        mainAppViewModel.dismissPopup()
+                        selectedTouchOffset = null
+                        selectedTileRect = null
+                        selectedTileColor = null
+                        activePopupTileRect = null
+                        activePopupTileColor = null
+                    },
+                    stagedQueue = uiState.stagedQueue,
+                    onToggleStaged = { n, p, size, isApp, pkg ->
+                        mainAppViewModel.onToggleStaged(
+                            StagedQueueItem(
+                                node = n,
+                                path = p,
+                                reclaimableBytes = size,
+                                isApp = isApp,
+                                pkgName = pkg
+                            )
                         )
-                    }
-                    Layout(
-                        content = {
-                            Column(
-                                modifier = Modifier
-                                    .widthIn(max = blockMaxW)
-                                    .graphicsLayer {
-                                        alpha = popupAlpha
-                                        translationY = 24f * popupBackProgress
-                                        val s = 1f - 0.04f * popupBackProgress
-                                        scaleX = s
-                                        scaleY = s
-                                    },
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text(
-                                    text = node.name,
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Normal),
-                                    color = Color.White,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.widthIn(max = 280.dp)
-                                )
-                                Text(
-                                    text = FileUtils.formatFileSize(node.size),
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    color = Color.White,
-                                    textAlign = TextAlign.Center
-                                )
-                                Spacer(modifier = Modifier.height(16.dp))
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
-                                ) {
-                                    val onSurface = MaterialTheme.colorScheme.onSecondaryContainer
-                                    val error = MaterialTheme.colorScheme.error
-                                    ExpressiveIcon("open_in_new", onSurface) { openNode(node, path) }
-                                    if (isApp) {
-                                        ExpressiveIcon("info", onSurface) {
-                                            try {
-                                                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")))
-                                            } catch (_: Exception) {}
-                                        }
-                                        ExpressiveIcon("delete_forever", error) {
-                                            scope.launch { FileMaintenanceEngine.uninstallAppGuarded(context, pkg ?: "") }
-                                        }
-                                    }
-                                    ExpressiveIcon("delete", error) { mainAppViewModel.requestNodeDelete(node, path) }
-                                }
-                            }
+                    },
+                    onOpenFile = { file ->
+                        FileUtils.openFile(context, file)
+                    },
+                    onOpenApp = { pkg ->
+                        val launchIntent = context.packageManager.getLaunchIntentForPackage(pkg)
+                        if (launchIntent != null) {
+                            try { context.startActivity(launchIntent) } catch (_: Exception) {}
                         }
-                    ) { measurables, constraints ->
-                        val block = measurables.first().measure(constraints.copy(minWidth = 0, minHeight = 0))
-                        val y = (screenH * 2f / 3f)
-                            .coerceAtMost((screenH - block.height - 16f).coerceAtLeast(16f))
-                            .toInt()
-                        val x = ((screenW - block.width) / 2f).toInt().coerceAtLeast(16)
-                        layout(constraints.maxWidth, constraints.maxHeight) {
-                            block.place(x.toInt(), y.toInt())
-                        }
+                    },
+                    onOpenAppInfo = { pkg ->
+                        try {
+                            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")))
+                        } catch (_: Exception) {}
+                    },
+                    onUninstallApp = { pkg ->
+                        scope.launch { FileMaintenanceEngine.uninstallAppGuarded(context, pkg) }
+                    },
+                    onNavigateToExplorer = { p ->
+                        mainAppViewModel.setExplorerTargetPath(p)
+                        navController.navigate(AppDestinations.EXPLORER)
+                    },
+                    onRequestDelete = {
+                        val n = uiState.activePopupNode ?: return@TreemapTilePopup
+                        val p = uiState.activePopupPath ?: return@TreemapTilePopup
+                        clearFocusAndHideKeyboard()
+                        mainAppViewModel.requestNodeDelete(n, p)
                     }
-                }
+                )
             }
 
             if (uiState.nodeToDelete != null) {
@@ -1045,7 +1054,9 @@ fun MainApp(
                                     }
                                     setTreeSelection(uiState.selectedTreeNodes - delNode)
                                     mainAppViewModel.dismissNodeDelete()
-                                    performScan(if (uiState.detectedVolumes.isNotEmpty()) uiState.detectedVolumes else FileUtils.getAvailableStorageVolumes(context))
+                                    // Shrink the deleted tile right away; the silent scan then reconciles disk state.
+                                    removeDeletedNodes(setOf(delNode))
+                                    performScan(if (uiState.detectedVolumes.isNotEmpty()) uiState.detectedVolumes else FileUtils.getAvailableStorageVolumes(context), silent = true)
                                 }
                             }
                         ) {
@@ -1072,28 +1083,4 @@ fun MainApp(
         }
     }
 
-}
-
-@Composable
-private fun ExpressiveIcon(name: String, tint: Color, onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.96f else 1f,
-        animationSpec = ExpressiveMotionTokens.SpatialFloatSpring,
-        label = "action_press"
-    )
-    IconButton(
-        onClick = onClick,
-        interactionSource = interaction,
-        modifier = Modifier
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .size(52.dp),
-        colors = IconButtonDefaults.iconButtonColors(
-            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = tint
-        )
-    ) {
-        MaterialSymbol(name, active = true, size = 24.dp, tint = tint)
-    }
 }

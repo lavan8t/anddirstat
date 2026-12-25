@@ -52,6 +52,7 @@ fun ActionDropdownMenu(
     onDismissRequest: () -> Unit,
     onRescanClick: () -> Unit,
     onSettingsClick: () -> Unit,
+    onAboutClick: (() -> Unit)? = null,
     canRescan: Boolean = true,
     modifier: Modifier = Modifier
 ) {
@@ -99,6 +100,27 @@ fun ActionDropdownMenu(
                 MaterialSymbol("settings", active = true, size = 22.dp, tint = iconColor)
             }
         )
+
+        if (onAboutClick != null) {
+            DropdownMenuItem(
+                onClick = {
+                    onDismissRequest()
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onAboutClick()
+                },
+                text = {
+                    Text(
+                        text = "About",
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium
+                    )
+                },
+                leadingIcon = {
+                    val iconColor = LocalContentColor.current
+                    MaterialSymbol("info", active = true, size = 22.dp, tint = iconColor)
+                }
+            )
+        }
     }
 }
 
@@ -130,7 +152,7 @@ fun FilterDropdownMenu(
             },
             text = {
                 Text(
-                    text = "Show OS space",
+                    text = "OS space",
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
@@ -140,9 +162,9 @@ fun FilterDropdownMenu(
                     checked = showSystemOS,
                     onCheckedChange = null,
                     colors = CheckboxDefaults.colors(
-                        checkedColor = MaterialTheme.colorScheme.tertiary,
-                        checkmarkColor = MaterialTheme.colorScheme.onTertiary,
-                        uncheckedColor = MaterialTheme.colorScheme.onTertiaryContainer
+                        checkedColor = MaterialTheme.colorScheme.primary,
+                        checkmarkColor = MaterialTheme.colorScheme.onPrimary,
+                        uncheckedColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 )
             }
@@ -155,7 +177,7 @@ fun FilterDropdownMenu(
             },
             text = {
                 Text(
-                    text = "Show system apps",
+                    text = "System apps",
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
@@ -165,9 +187,9 @@ fun FilterDropdownMenu(
                     checked = showSystemApps,
                     onCheckedChange = null,
                     colors = CheckboxDefaults.colors(
-                        checkedColor = MaterialTheme.colorScheme.tertiary,
-                        checkmarkColor = MaterialTheme.colorScheme.onTertiary,
-                        uncheckedColor = MaterialTheme.colorScheme.onTertiaryContainer
+                        checkedColor = MaterialTheme.colorScheme.primary,
+                        checkmarkColor = MaterialTheme.colorScheme.onPrimary,
+                        uncheckedColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 )
             }
@@ -180,7 +202,7 @@ fun FilterDropdownMenu(
             },
             text = {
                 Text(
-                    text = "Show free space",
+                    text = "Free space",
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
@@ -190,9 +212,9 @@ fun FilterDropdownMenu(
                     checked = showFreeSpace,
                     onCheckedChange = null,
                     colors = CheckboxDefaults.colors(
-                        checkedColor = MaterialTheme.colorScheme.tertiary,
-                        checkmarkColor = MaterialTheme.colorScheme.onTertiary,
-                        uncheckedColor = MaterialTheme.colorScheme.onTertiaryContainer
+                        checkedColor = MaterialTheme.colorScheme.primary,
+                        checkmarkColor = MaterialTheme.colorScheme.onPrimary,
+                        uncheckedColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 )
             }
@@ -205,7 +227,7 @@ fun FilterDropdownMenu(
             },
             text = {
                 Text(
-                    text = "Show hidden files",
+                    text = "Hidden files",
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
@@ -215,9 +237,9 @@ fun FilterDropdownMenu(
                     checked = showHiddenFiles,
                     onCheckedChange = null,
                     colors = CheckboxDefaults.colors(
-                        checkedColor = MaterialTheme.colorScheme.tertiary,
-                        checkmarkColor = MaterialTheme.colorScheme.onTertiary,
-                        uncheckedColor = MaterialTheme.colorScheme.onTertiaryContainer
+                        checkedColor = MaterialTheme.colorScheme.primary,
+                        checkmarkColor = MaterialTheme.colorScheme.onPrimary,
+                        uncheckedColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 )
             }
@@ -295,7 +317,7 @@ fun UnifiedDropdownMenu(
             },
             text = {
                 Text(
-                    text = "Show OS space",
+                    text = "OS space",
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
@@ -305,9 +327,9 @@ fun UnifiedDropdownMenu(
                     checked = showSystemOS,
                     onCheckedChange = null,
                     colors = CheckboxDefaults.colors(
-                        checkedColor = MaterialTheme.colorScheme.tertiary,
-                        checkmarkColor = MaterialTheme.colorScheme.onTertiary,
-                        uncheckedColor = MaterialTheme.colorScheme.onTertiaryContainer
+                        checkedColor = MaterialTheme.colorScheme.primary,
+                        checkmarkColor = MaterialTheme.colorScheme.onPrimary,
+                        uncheckedColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 )
             }
@@ -320,7 +342,7 @@ fun UnifiedDropdownMenu(
             },
             text = {
                 Text(
-                    text = "Show system apps",
+                    text = "System apps",
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
@@ -330,9 +352,9 @@ fun UnifiedDropdownMenu(
                     checked = showSystemApps,
                     onCheckedChange = null,
                     colors = CheckboxDefaults.colors(
-                        checkedColor = MaterialTheme.colorScheme.tertiary,
-                        checkmarkColor = MaterialTheme.colorScheme.onTertiary,
-                        uncheckedColor = MaterialTheme.colorScheme.onTertiaryContainer
+                        checkedColor = MaterialTheme.colorScheme.primary,
+                        checkmarkColor = MaterialTheme.colorScheme.onPrimary,
+                        uncheckedColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 )
             }
@@ -345,7 +367,7 @@ fun UnifiedDropdownMenu(
             },
             text = {
                 Text(
-                    text = "Show free space",
+                    text = "Free space",
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
@@ -355,9 +377,9 @@ fun UnifiedDropdownMenu(
                     checked = showFreeSpace,
                     onCheckedChange = null,
                     colors = CheckboxDefaults.colors(
-                        checkedColor = MaterialTheme.colorScheme.tertiary,
-                        checkmarkColor = MaterialTheme.colorScheme.onTertiary,
-                        uncheckedColor = MaterialTheme.colorScheme.onTertiaryContainer
+                        checkedColor = MaterialTheme.colorScheme.primary,
+                        checkmarkColor = MaterialTheme.colorScheme.onPrimary,
+                        uncheckedColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 )
             }
@@ -370,7 +392,7 @@ fun UnifiedDropdownMenu(
             },
             text = {
                 Text(
-                    text = "Show hidden files",
+                    text = "Hidden files",
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
@@ -380,9 +402,9 @@ fun UnifiedDropdownMenu(
                     checked = showHiddenFiles,
                     onCheckedChange = null,
                     colors = CheckboxDefaults.colors(
-                        checkedColor = MaterialTheme.colorScheme.tertiary,
-                        checkmarkColor = MaterialTheme.colorScheme.onTertiary,
-                        uncheckedColor = MaterialTheme.colorScheme.onTertiaryContainer
+                        checkedColor = MaterialTheme.colorScheme.primary,
+                        checkmarkColor = MaterialTheme.colorScheme.onPrimary,
+                        uncheckedColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 )
             }
