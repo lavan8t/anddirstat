@@ -44,17 +44,17 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kd.anddirstat.model.CompactNode
+import com.kd.anddirstat.tabular
 import com.kd.anddirstat.ui.components.AppIconView
 import com.kd.anddirstat.ui.components.AppTooltip
 import com.kd.anddirstat.ui.components.MaterialSymbol
 import com.kd.anddirstat.ui.components.MediaThumbnailView
+import com.kd.anddirstat.ui.components.dynamicNavBarBottomPadding
+import com.kd.anddirstat.ui.components.verticalScrollbar
 import com.kd.anddirstat.util.FileMaintenanceEngine
 import com.kd.anddirstat.util.FileUtils
 import kotlinx.coroutines.launch
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 @Composable
 fun ExpressiveNodeDetailsSheet(
@@ -105,8 +105,7 @@ fun ExpressiveNodeDetailsSheet(
 
     val dateFormatted = remember(realFile) {
         if (realFile != null && realFile.exists() && realFile.lastModified() > 0) {
-            val df = SimpleDateFormat("MMM dd, yyyy • hh:mm a", Locale.getDefault())
-            df.format(Date(realFile.lastModified()))
+            FileUtils.formatDate(realFile.lastModified(), includeTime = true)
         } else null
     }
 
@@ -114,12 +113,14 @@ fun ExpressiveNodeDetailsSheet(
     val displayName = FileUtils.cleanDisplayName(rawName)
     val cleanPath = FileUtils.cleanDisplayName(path)
 
+    val scrollState = rememberScrollState()
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
+            .verticalScrollbar(scrollState)
             .padding(horizontal = 20.dp)
-            .padding(top = 4.dp, bottom = 16.dp)
+            .padding(top = 4.dp, bottom = dynamicNavBarBottomPadding(16.dp))
     ) {
         // Header Row: Icon/Thumbnail + Full Name + Path + Modified Date
         Row(
@@ -180,7 +181,7 @@ fun ExpressiveNodeDetailsSheet(
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = dateFormatted,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.tabular(),
                         color = MaterialTheme.colorScheme.outline
                     )
                 }
@@ -208,8 +209,8 @@ fun ExpressiveNodeDetailsSheet(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = FileUtils.formatFileSize(node.size),
-                        style = MaterialTheme.typography.headlineSmall,
+                        text = FileUtils.formatFileSize(node.size, context),
+                        style = MaterialTheme.typography.headlineSmall.tabular(),
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -460,7 +461,10 @@ fun ExpressiveNodeDetailsSheet(
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showDeleteConfirmation = false }) {
+                    TextButton(onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        showDeleteConfirmation = false
+                    }) {
                         Text("Cancel")
                     }
                 }
@@ -471,6 +475,7 @@ fun ExpressiveNodeDetailsSheet(
 
 @Composable
 private fun AppSizeRow(label: String, size: Long) {
+    val context = LocalContext.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -484,8 +489,8 @@ private fun AppSizeRow(label: String, size: Long) {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
-            text = FileUtils.formatFileSize(size),
-            style = MaterialTheme.typography.titleSmall,
+            text = FileUtils.formatFileSize(size, context),
+            style = MaterialTheme.typography.titleSmall.tabular(),
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface
         )

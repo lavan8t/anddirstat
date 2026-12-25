@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -42,8 +43,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kd.anddirstat.tabular
 import com.kd.anddirstat.ui.components.MaterialSymbol
 import com.kd.anddirstat.ui.components.MediaThumbnailView
+import com.kd.anddirstat.ui.components.verticalScrollbar
 import com.kd.anddirstat.util.FavoritesManager
 import com.kd.anddirstat.util.FileUtils
 import com.kd.anddirstat.viewmodel.AndroidCleanerDeleter
@@ -53,9 +56,6 @@ import com.kd.anddirstat.viewmodel.AutoSelectStrategy
 import com.kd.anddirstat.viewmodel.CleanerViewModelFactory
 import com.kd.anddirstat.viewmodel.DuplicateSort
 import com.kd.anddirstat.viewmodel.DuplicatesViewModel
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 @Composable
 fun DuplicatesCleanerView(onBack: () -> Unit) {
@@ -77,7 +77,7 @@ fun DuplicatesCleanerView(onBack: () -> Unit) {
     LaunchedEffect(Unit) { vm.onScan() }
 
     var showAutoSelectMenu by remember { mutableStateOf(false) }
-    val dateFormat = remember { SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()) }
+    val listState = rememberLazyListState()
     val selectedPaths = uiState.selection.selectedPaths
     val totalSelectedBytes = remember(uiState.groups, selectedPaths) {
         uiState.groups.flatMap { it.files }
@@ -146,14 +146,14 @@ fun DuplicatesCleanerView(onBack: () -> Unit) {
                 CleanerBottomActionBar(
                     visible = true,
                     enabled = selectedPaths.isNotEmpty(),
-                    actionText = if (selectedPaths.isNotEmpty()) "Clean ${FileUtils.formatFileSize(totalSelectedBytes)} (${selectedPaths.size})" else "Clean",
+                    actionText = if (selectedPaths.isNotEmpty()) "Clean ${FileUtils.formatFileSize(totalSelectedBytes)} (${FileUtils.formatCount(selectedPaths.size)})" else "Clean",
                     actionIcon = "delete",
                     isDestructive = true,
                     onClick = { vm.onDeleteSelected() }
                 )
             }
         }
-    ) {
+    ) { innerPadding ->
         when {
             uiState.isScanning -> CleanerLoadingState("Scanning storage for duplicate files...")
             uiState.groups.isEmpty() -> CleanerEmptyState(
@@ -164,9 +164,17 @@ fun DuplicatesCleanerView(onBack: () -> Unit) {
             )
             else -> {
                 LazyColumn(
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    state = listState,
+                    contentPadding = PaddingValues(
+                        start = 12.dp,
+                        top = 8.dp,
+                        end = 12.dp,
+                        bottom = innerPadding.calculateBottomPadding() + 16.dp
+                    ),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScrollbar(listState)
                 ) {
                     items(uiState.groups, key = { it.key }) { group ->
                         val isExpanded = uiState.expandedKeys.contains(group.key)
@@ -199,8 +207,8 @@ fun DuplicatesCleanerView(onBack: () -> Unit) {
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            text = "${group.files.size} copies • ${FileUtils.formatFileSize(wastedSize)} wasted",
-                                            style = MaterialTheme.typography.bodySmall,
+                                            text = "${FileUtils.formatCount(group.files.size)} copies • ${FileUtils.formatFileSize(wastedSize)} wasted",
+                                            style = MaterialTheme.typography.bodySmall.tabular(),
                                             color = MaterialTheme.colorScheme.primary,
                                             fontWeight = FontWeight.Medium
                                         )
@@ -254,8 +262,8 @@ fun DuplicatesCleanerView(onBack: () -> Unit) {
                                                             overflow = TextOverflow.Ellipsis
                                                         )
                                                         Text(
-                                                            text = "${FileUtils.formatFileSize(fileItem.file.length())} • ${dateFormat.format(Date(fileItem.lastModified))}",
-                                                            style = MaterialTheme.typography.labelSmall,
+                                                            text = "${FileUtils.formatFileSize(fileItem.file.length())} • ${FileUtils.formatDate(fileItem.lastModified)}",
+                                                            style = MaterialTheme.typography.labelSmall.tabular(),
                                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                                         )
                                                     }

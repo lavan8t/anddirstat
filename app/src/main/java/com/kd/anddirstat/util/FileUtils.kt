@@ -25,6 +25,8 @@ import com.kd.anddirstat.cleanup.SafetyResult
 import com.kd.anddirstat.model.CompactNode
 import com.kd.anddirstat.model.FileCategory
 import java.io.File
+import java.text.DateFormat
+import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.abs
 
@@ -124,7 +126,31 @@ object FileUtils {
             size /= 1000.0
             unitIdx++
         }
-        return if (unitIdx == 0) "$bytes B" else String.format(Locale.US, if (size >= 100.0) "%.1f %s" else "%.2f %s", size, units[unitIdx])
+        if (unitIdx == 0) return "$bytes B"
+        val decimals = if (size >= 100.0) 1 else 2
+        val numberFormat = NumberFormat.getNumberInstance(Locale.getDefault()).apply {
+            minimumFractionDigits = decimals
+            maximumFractionDigits = decimals
+        }
+        return "${numberFormat.format(size)} ${units[unitIdx]}"
+    }
+
+    fun formatCount(count: Number): String =
+        NumberFormat.getIntegerInstance(Locale.getDefault()).format(count)
+
+    fun formatPercent(fraction: Double, decimals: Int = 1): String =
+        NumberFormat.getPercentInstance(Locale.getDefault()).apply {
+            minimumFractionDigits = decimals
+            maximumFractionDigits = decimals
+        }.format(fraction.coerceIn(0.0, 1.0))
+
+    fun formatDate(epochMs: Long, includeTime: Boolean = false): String {
+        val formatter = if (includeTime) {
+            DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, Locale.getDefault())
+        } else {
+            DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.getDefault())
+        }
+        return formatter.format(epochMs)
     }
 
     fun middleEllipsis(text: String, maxLen: Int = 22): String {

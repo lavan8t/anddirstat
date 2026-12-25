@@ -89,12 +89,17 @@ import androidx.compose.ui.unit.sp
 import com.kd.anddirstat.GoogleSansFlexFontFamily
 import com.kd.anddirstat.model.CompactNode
 import com.kd.anddirstat.model.TopFileEntry
+import com.kd.anddirstat.tabular
 import com.kd.anddirstat.ui.components.AppIconView
 import com.kd.anddirstat.ui.components.AppTooltip
 import com.kd.anddirstat.ui.components.DeletionProgressDialog
 import com.kd.anddirstat.ui.components.MaterialSymbol
 import com.kd.anddirstat.ui.components.MediaThumbnailView
 import com.kd.anddirstat.ui.components.TreeDeleteDialog
+import com.kd.anddirstat.ui.components.dynamicNavBarBottomPadding
+import com.kd.anddirstat.ui.components.rememberClearFocusAndHideKeyboard
+import com.kd.anddirstat.ui.components.topScrollFade
+import com.kd.anddirstat.ui.components.verticalScrollbar
 import com.kd.anddirstat.util.AppNotifier
 import com.kd.anddirstat.util.FavoritesManager
 import com.kd.anddirstat.util.FileMaintenanceEngine
@@ -104,7 +109,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.Locale
 
 /**
  * Exactly `FavoritesManager.isStarred(context, path)` semantics, but against a starred set that
@@ -182,6 +186,7 @@ fun ExplorerView(
     onNavigateTo: ((String) -> Unit)? = null,
     onDismissPopup: () -> Unit = {},
     targetPath: String? = null,
+    scrollToTopTrigger: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -189,9 +194,13 @@ fun ExplorerView(
     val scope = rememberCoroutineScope()
     val isDark = isSystemInDarkTheme()
     val listState = rememberLazyListState()
+    val clearFocusAndHideKeyboard = rememberClearFocusAndHideKeyboard()
 
     LaunchedEffect(listState.isScrollInProgress) {
         if (listState.isScrollInProgress) onDismissPopup()
+    }
+    LaunchedEffect(scrollToTopTrigger) {
+        if (scrollToTopTrigger > 0) listState.animateScrollToItem(0)
     }
     val topLevelChildren = remember(rootNode) {
         rootNode.children?.filter { it.size > 0L && !it.name.startsWith(".trashed") && it.name != "[Recycle Bin]" }?.sortedByDescending { it.size } ?: emptyList()
@@ -325,10 +334,12 @@ fun ExplorerView(
 
             LazyColumn(
                 state = listState,
-                contentPadding = PaddingValues(top = 4.dp, bottom = 116.dp),
+                contentPadding = PaddingValues(top = 4.dp, bottom = dynamicNavBarBottomPadding(76.dp)),
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .verticalScrollbar(listState)
+                    .topScrollFade(listState.canScrollBackward)
             ) {
             // Starred and Recycle Bin 2-Column Tools Row
             item(key = "virtual_folders_tools_row") {
@@ -372,8 +383,8 @@ fun ExplorerView(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = if (starredEntries.isEmpty()) "0 items" else "${starredEntries.size} items",
-                                    style = MaterialTheme.typography.bodySmall,
+                                    text = "${FileUtils.formatCount(starredEntries.size)} items",
+                                    style = MaterialTheme.typography.bodySmall.tabular(),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -414,8 +425,8 @@ fun ExplorerView(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = if (trashedCount == 0) "Empty" else "$trashedCount items",
-                                    style = MaterialTheme.typography.bodySmall,
+                                    text = if (trashedCount == 0) "Empty" else "${FileUtils.formatCount(trashedCount)} items",
+                                    style = MaterialTheme.typography.bodySmall.tabular(),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -517,14 +528,14 @@ fun ExplorerView(
                         }
                         Column {
                             Text(
-                                text = "${selectedRows.size} selected",
-                                style = MaterialTheme.typography.titleMedium,
+                                text = "${FileUtils.formatCount(selectedRows.size)} selected",
+                                style = MaterialTheme.typography.titleMedium.tabular(),
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = FileUtils.formatFileSize(selectedRows.keys.sumOf { it.size }, context),
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.bodyMedium.tabular(),
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -533,6 +544,7 @@ fun ExplorerView(
                     Button(
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            clearFocusAndHideKeyboard()
                             showDeleteDialog = true
                         },
                         shape = RoundedCornerShape(24.dp),
@@ -779,13 +791,13 @@ private fun ExplorerNodeItem(
                     ) {
                         Text(
                             text = FileUtils.formatFileSize(node.size),
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyMedium.tabular(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         val displayPercent = fraction * 100.0
                         Text(
-                            text = String.format(Locale.US, "%.1f%%", displayPercent),
-                            style = MaterialTheme.typography.bodyMedium,
+                            text = FileUtils.formatPercent(displayPercent / 100.0, decimals = 1),
+                            style = MaterialTheme.typography.bodyMedium.tabular(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -881,9 +893,9 @@ private fun ExplorerNodeItem(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Showing $limit of ${validChildren.size} items",
+                            text = "Showing ${FileUtils.formatCount(limit)} of ${FileUtils.formatCount(validChildren.size)} items",
                             fontFamily = GoogleSansFlexFontFamily,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodySmall.tabular(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

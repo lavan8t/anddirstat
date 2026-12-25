@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -46,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kd.anddirstat.model.CompactNode
+import com.kd.anddirstat.tabular
 import com.kd.anddirstat.util.FileUtils
 import com.kd.anddirstat.util.StorageChangeItem
 import com.kd.anddirstat.util.StorageDayPoint
@@ -61,6 +63,7 @@ fun StorageTrendCard(
     if (history.isEmpty()) return
 
     val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
     val density = LocalDensity.current
     var selectedIndex by remember(history) { mutableIntStateOf(history.lastIndex) }
     val selectedPoint = history.getOrElse(selectedIndex) { history.last() }
@@ -126,15 +129,15 @@ fun StorageTrendCard(
                 color = if (weekDelta > 0L) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer
             ) {
                 val deltaText = if (weekDelta > 0L) {
-                    "+${FileUtils.formatFileSize(weekDelta)} this week"
+                    "+${FileUtils.formatFileSize(weekDelta, context)} this week"
                 } else if (weekDelta < 0L) {
-                    "-${FileUtils.formatFileSize(-weekDelta)} this week"
+                    "-${FileUtils.formatFileSize(-weekDelta, context)} this week"
                 } else {
                     "Stable this week"
                 }
                 Text(
                     text = deltaText,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.tabular(),
                     fontWeight = FontWeight.Bold,
                     color = if (weekDelta > 0L) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -152,14 +155,14 @@ fun StorageTrendCard(
         ) {
             Column {
                 Text(
-                    text = FileUtils.formatFileSize(selectedPoint.usedBytes),
-                    style = MaterialTheme.typography.headlineSmall,
+                    text = FileUtils.formatFileSize(selectedPoint.usedBytes, context),
+                    style = MaterialTheme.typography.headlineSmall.tabular(),
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = "${selectedPoint.dayLabel} (${selectedPoint.dateKey})",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.tabular(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -181,8 +184,8 @@ fun StorageTrendCard(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = "${FileUtils.formatFileSize(lifetimeFreed)} freed",
-                            style = MaterialTheme.typography.labelSmall,
+                            text = "${FileUtils.formatFileSize(lifetimeFreed, context)} freed",
+                            style = MaterialTheme.typography.labelSmall.tabular(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -390,8 +393,8 @@ fun StorageTrendCard(
                     Spacer(modifier = Modifier.width(8.dp))
 
                     Text(
-                        text = "+${FileUtils.formatFileSize(change.size)}",
-                        style = MaterialTheme.typography.labelMedium,
+                        text = "+${FileUtils.formatFileSize(change.size, context)}",
+                        style = MaterialTheme.typography.labelMedium.tabular(),
                         fontWeight = FontWeight.SemiBold,
                         color = primaryColor
                     )

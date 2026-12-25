@@ -26,6 +26,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import com.kd.anddirstat.tabular
+import com.kd.anddirstat.util.FileUtils
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -94,8 +96,8 @@ fun DeletionProgressDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "$currentCount / $totalCount",
-                        style = MaterialTheme.typography.labelLarge,
+                        text = "${FileUtils.formatCount(currentCount)} / ${FileUtils.formatCount(totalCount)}",
+                        style = MaterialTheme.typography.labelLarge.tabular(),
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )

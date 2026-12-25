@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,9 +41,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kd.anddirstat.model.CompactNode
 import com.kd.anddirstat.model.TopFileEntry
+import com.kd.anddirstat.tabular
 import com.kd.anddirstat.ui.components.AppIconView
 import com.kd.anddirstat.ui.components.MaterialSymbol
 import com.kd.anddirstat.ui.components.MediaThumbnailView
+import com.kd.anddirstat.ui.components.ScrollChipIntoView
+import com.kd.anddirstat.ui.components.horizontalScrollFade
+import com.kd.anddirstat.ui.components.rememberClearFocusAndHideKeyboard
 import com.kd.anddirstat.util.FavoritesManager
 import com.kd.anddirstat.util.FileUtils
 
@@ -71,10 +76,14 @@ fun LazyListScope.discoverSearchResultsSection(
     // Filter chips row
     item(key = "search_filter_chips") {
         val haptic = LocalHapticFeedback.current
+        val clearFocusAndHideKeyboard = rememberClearFocusAndHideKeyboard()
+        val rowState = rememberLazyListState()
+        ScrollChipIntoView(rowState, searchFilters.indexOfFirst { it.id == selectedSearchFilter })
         LazyRow(
+            state = rowState,
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().horizontalScrollFade(rowState)
         ) {
             items(searchFilters) { filter ->
                 val isSelected = selectedSearchFilter == filter.id
@@ -82,6 +91,7 @@ fun LazyListScope.discoverSearchResultsSection(
                     selected = isSelected,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        clearFocusAndHideKeyboard()
                         onSelectFilter(filter.id)
                     },
                     leadingIcon = if (filter.icon != null) {
@@ -119,16 +129,20 @@ fun LazyListScope.discoverSearchResultsSection(
         // Sort chips row
         item(key = "search_sort_chips") {
             val haptic = LocalHapticFeedback.current
+            val clearFocusAndHideKeyboard = rememberClearFocusAndHideKeyboard()
             val sortOptions = listOf(
                 "largest" to "Largest",
                 "smallest" to "Smallest",
                 "newest" to "Newest",
                 "oldest" to "Oldest"
             )
+            val rowState = rememberLazyListState()
+            ScrollChipIntoView(rowState, sortOptions.indexOfFirst { it.first == selectedSortOrder })
             LazyRow(
+                state = rowState,
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().horizontalScrollFade(rowState)
             ) {
                 items(sortOptions) { (id, label) ->
                     val isSelected = selectedSortOrder == id
@@ -136,6 +150,7 @@ fun LazyListScope.discoverSearchResultsSection(
                         selected = isSelected,
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            clearFocusAndHideKeyboard()
                             onSelectSort(id)
                         },
                         label = {
@@ -161,8 +176,8 @@ fun LazyListScope.discoverSearchResultsSection(
 
         item(key = "search_results_count") {
             Text(
-                text = "${searchResults.size} results found",
-                style = MaterialTheme.typography.titleMedium,
+                text = "${FileUtils.formatCount(searchResults.size)} results found",
+                style = MaterialTheme.typography.titleMedium.tabular(),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
@@ -207,6 +222,8 @@ fun LazyListScope.discoverSearchResultsSection(
         // Show Recent Searches
         item(key = "recent_searches_section") {
             val haptic = LocalHapticFeedback.current
+            val clearFocusAndHideKeyboard = rememberClearFocusAndHideKeyboard()
+            val rowState = rememberLazyListState()
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -234,6 +251,7 @@ fun LazyListScope.discoverSearchResultsSection(
                             .clip(RoundedCornerShape(8.dp))
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                clearFocusAndHideKeyboard()
                                 onClearRecentSearches()
                             }
                             .padding(horizontal = 6.dp, vertical = 2.dp)
@@ -241,9 +259,10 @@ fun LazyListScope.discoverSearchResultsSection(
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 LazyRow(
+                    state = rowState,
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().horizontalScrollFade(rowState)
                 ) {
                     items(recentSearches) { query ->
                         Surface(
@@ -253,6 +272,7 @@ fun LazyListScope.discoverSearchResultsSection(
                                 .clip(RoundedCornerShape(16.dp))
                                 .clickable {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    clearFocusAndHideKeyboard()
                                     onSearchQueryChange?.invoke(query)
                                 }
                         ) {
@@ -414,8 +434,8 @@ private fun DiscoverSearchResultRow(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = FileUtils.formatFileSize(entry.node.size),
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = FileUtils.formatFileSize(entry.node.size, context),
+                        style = MaterialTheme.typography.bodyMedium.tabular(),
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )

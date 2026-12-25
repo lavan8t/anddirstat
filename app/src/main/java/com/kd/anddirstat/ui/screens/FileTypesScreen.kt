@@ -70,17 +70,20 @@ import com.kd.anddirstat.GoogleSansFlexFontFamily
 import com.kd.anddirstat.model.CompactNode
 import com.kd.anddirstat.model.ExtensionStat
 import com.kd.anddirstat.model.FileCategory
+import com.kd.anddirstat.tabular
 import com.kd.anddirstat.ui.components.AppIconView
 import com.kd.anddirstat.ui.components.MaterialSymbol
 import com.kd.anddirstat.ui.components.MediaThumbnailView
 import com.kd.anddirstat.ui.components.StorageTrendCard
+import com.kd.anddirstat.ui.components.dynamicNavBarBottomPadding
+import com.kd.anddirstat.ui.components.topScrollFade
+import com.kd.anddirstat.ui.components.verticalScrollbar
 import com.kd.anddirstat.util.FileUtils
 import com.kd.anddirstat.util.StorageTrendManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Locale
 
 data class StorageCategorySummary(
     val name: String,
@@ -214,6 +217,7 @@ fun FileTypesView(
     onNodeClick: (CompactNode, String) -> Unit = { _, _ -> },
     onNavigateTo: ((String) -> Unit)? = null,
     onDismissPopup: () -> Unit = {},
+    scrollToTopTrigger: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -490,6 +494,9 @@ fun FileTypesView(
     LaunchedEffect(listState.isScrollInProgress) {
         if (listState.isScrollInProgress) onDismissPopup()
     }
+    LaunchedEffect(scrollToTopTrigger) {
+        if (scrollToTopTrigger > 0) listState.animateScrollToItem(0)
+    }
 
     val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     val heroBarProgress = remember { Animatable(0f) }
@@ -544,10 +551,12 @@ fun FileTypesView(
 
         LazyColumn(
             state = listState,
-            contentPadding = PaddingValues(top = 8.dp, bottom = 116.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = dynamicNavBarBottomPadding(76.dp)),
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .verticalScrollbar(listState)
+                .topScrollFade(listState.canScrollBackward)
         ) {
         // Merged Header: Big "X of Y used" + Free space + Proportional bar
         item {
@@ -568,6 +577,7 @@ fun FileTypesView(
                         }
                     },
                     fontFamily = GoogleSansFlexFontFamily,
+                    style = MaterialTheme.typography.titleLarge.tabular(),
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
@@ -626,9 +636,9 @@ fun FileTypesView(
 
                     val displayUsedPercent = usedPercent * heroBarProgress.value
                     Text(
-                        text = String.format(Locale.US, "%.0f%%", displayUsedPercent),
+                        text = FileUtils.formatPercent(displayUsedPercent / 100.0, decimals = 0),
                         fontFamily = GoogleSansFlexFontFamily,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelLarge.tabular(),
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         softWrap = false,
@@ -731,7 +741,7 @@ fun FileTypesView(
                                 Text(
                                     text = FileUtils.formatFileSize(category.totalSize),
                                     fontFamily = GoogleSansFlexFontFamily,
-                                    style = MaterialTheme.typography.titleMedium,
+                                    style = MaterialTheme.typography.titleMedium.tabular(),
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     softWrap = false,
@@ -750,10 +760,10 @@ fun FileTypesView(
                                         text = when {
                                             isBinCategory -> "Tap to view and clean recycled files"
                                             isSystemCategory -> "Android OS and system runtime data"
-                                            else -> "${category.stats.size} types • ${category.fileCount} files"
+                                            else -> "${FileUtils.formatCount(category.stats.size)} types • ${FileUtils.formatCount(category.fileCount)} files"
                                         },
                                         fontFamily = GoogleSansFlexFontFamily,
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        style = MaterialTheme.typography.bodyMedium.tabular(),
                                         maxLines = 1,
                                         softWrap = false,
                                         overflow = TextOverflow.Ellipsis,
@@ -763,9 +773,9 @@ fun FileTypesView(
                                     Spacer(modifier = Modifier.width(8.dp))
                                     val displayCatPercent = catFraction * 100.0
                                     Text(
-                                        text = String.format(Locale.US, "%.1f%%", displayCatPercent),
+                                        text = FileUtils.formatPercent(displayCatPercent / 100.0, decimals = 1),
                                         fontFamily = GoogleSansFlexFontFamily,
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        style = MaterialTheme.typography.bodyMedium.tabular(),
                                         maxLines = 1,
                                         softWrap = false,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -909,7 +919,7 @@ fun FileTypesView(
                                             Text(
                                                 text = FileUtils.formatFileSize(stat.totalSize),
                                                 fontFamily = GoogleSansFlexFontFamily,
-                                                style = MaterialTheme.typography.bodyLarge,
+                                                style = MaterialTheme.typography.bodyLarge.tabular(),
                                                 fontWeight = FontWeight.Bold,
                                                 maxLines = 1,
                                                 softWrap = false,
@@ -925,9 +935,9 @@ fun FileTypesView(
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Text(
-                                                    text = "${stat.count} files",
+                                                    text = "${FileUtils.formatCount(stat.count)} files",
                                                     fontFamily = GoogleSansFlexFontFamily,
-                                                    style = MaterialTheme.typography.bodySmall,
+                                                    style = MaterialTheme.typography.bodySmall.tabular(),
                                                     maxLines = 1,
                                                     softWrap = false,
                                                     overflow = TextOverflow.Ellipsis,
@@ -937,9 +947,9 @@ fun FileTypesView(
                                                 Spacer(modifier = Modifier.width(8.dp))
                                                 val displayExtPercent = statFraction * 100.0 * extBarProgress.value
                                                 Text(
-                                                    text = String.format(Locale.US, "%.1f%%", displayExtPercent),
+                                                    text = FileUtils.formatPercent(displayExtPercent / 100.0, decimals = 1),
                                                     fontFamily = GoogleSansFlexFontFamily,
-                                                    style = MaterialTheme.typography.bodySmall,
+                                                    style = MaterialTheme.typography.bodySmall.tabular(),
                                                     maxLines = 1,
                                                     softWrap = false,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1063,7 +1073,7 @@ fun FileTypesView(
                                                             Text(
                                                                 text = FileUtils.formatFileSize(fileNode.size),
                                                                 fontFamily = GoogleSansFlexFontFamily,
-                                                                style = MaterialTheme.typography.bodySmall,
+                                                                style = MaterialTheme.typography.bodySmall.tabular(),
                                                                 maxLines = 1,
                                                                 softWrap = false,
                                                                 overflow = TextOverflow.Ellipsis,
@@ -1072,9 +1082,9 @@ fun FileTypesView(
                                                             )
                                                             Spacer(modifier = Modifier.width(8.dp))
                                                             Text(
-                                                                text = String.format(Locale.US, "%.1f%%", fileFraction * 100.0),
+                                                                text = FileUtils.formatPercent(fileFraction, decimals = 1),
                                                                 fontFamily = GoogleSansFlexFontFamily,
-                                                                style = MaterialTheme.typography.bodySmall,
+                                                                style = MaterialTheme.typography.bodySmall.tabular(),
                                                                 maxLines = 1,
                                                                 softWrap = false,
                                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1103,8 +1113,8 @@ fun FileTypesView(
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
                                                     Text(
-                                                        text = "Showing $fileLimit of ${if (stat.count > files.size) stat.count else files.size} files",
-                                                        style = MaterialTheme.typography.bodySmall,
+                                                        text = "Showing ${FileUtils.formatCount(fileLimit)} of ${FileUtils.formatCount(if (stat.count > files.size) stat.count else files.size)} files",
+                                                        style = MaterialTheme.typography.bodySmall.tabular(),
                                                         maxLines = 1,
                                                         softWrap = false,
                                                         overflow = TextOverflow.Ellipsis,
@@ -1145,7 +1155,7 @@ fun FileTypesView(
                                     },
                                     modifier = Modifier.padding(start = 32.dp, top = 4.dp, bottom = 4.dp)
                                 ) {
-                                    Text("Show all ${category.stats.size} types", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                                    Text("Show all ${FileUtils.formatCount(category.stats.size)} types", style = MaterialTheme.typography.labelMedium.tabular(), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }

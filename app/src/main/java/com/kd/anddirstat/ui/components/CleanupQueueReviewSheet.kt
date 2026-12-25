@@ -8,12 +8,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -35,12 +35,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kd.anddirstat.cleanup.CleanupQueueHelper
 import com.kd.anddirstat.cleanup.StagedQueueItem
+import com.kd.anddirstat.tabular
 import com.kd.anddirstat.util.FileUtils
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -54,7 +57,9 @@ fun CleanupQueueReviewSheet(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val listState = rememberLazyListState()
     var selectedModeIndex by remember { mutableIntStateOf(0) } // 0: Recycle Bin, 1: Permanent Delete
     val totalBytes = remember(stagedItems) { CleanupQueueHelper.calculateTotalReclaimable(stagedItems) }
 
@@ -68,7 +73,7 @@ fun CleanupQueueReviewSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
-                .navigationBarsPadding()
+                .padding(bottom = dynamicNavBarBottomPadding(16.dp))
         ) {
             // Header: Title, Item Count, and Clear All
             Row(
@@ -84,14 +89,17 @@ fun CleanupQueueReviewSheet(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "${stagedItems.size} items • ${FileUtils.formatFileSize(totalBytes, context)} reclaimable",
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = "${FileUtils.formatCount(stagedItems.size)} items • ${FileUtils.formatFileSize(totalBytes, context)} reclaimable",
+                        style = MaterialTheme.typography.bodyMedium.tabular(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
                 if (stagedItems.isNotEmpty()) {
-                    TextButton(onClick = onClearAll) {
+                    TextButton(onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onClearAll()
+                    }) {
                         Text(
                             text = "Unstage All",
                             color = MaterialTheme.colorScheme.primary,
@@ -107,14 +115,20 @@ fun CleanupQueueReviewSheet(
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 SegmentedButton(
                     selected = selectedModeIndex == 0,
-                    onClick = { selectedModeIndex = 0 },
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        selectedModeIndex = 0
+                    },
                     shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
                 ) {
                     Text("Recycle Bin", maxLines = 1)
                 }
                 SegmentedButton(
                     selected = selectedModeIndex == 1,
-                    onClick = { selectedModeIndex = 1 },
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        selectedModeIndex = 1
+                    },
                     shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
                 ) {
                     Text("Permanent", maxLines = 1)
@@ -139,9 +153,11 @@ fun CleanupQueueReviewSheet(
                 }
             } else {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 320.dp),
+                        .heightIn(max = 320.dp)
+                        .verticalScrollbar(listState),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(stagedItems, key = { it.path }) { item ->
@@ -174,14 +190,17 @@ fun CleanupQueueReviewSheet(
                                     )
                                     Text(
                                         text = "${FileUtils.formatFileSize(item.reclaimableBytes, context)} • ${FileUtils.middleEllipsis(item.path, 28)}",
-                                        style = MaterialTheme.typography.bodySmall,
+                                        style = MaterialTheme.typography.bodySmall.tabular(),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 IconButton(
-                                    onClick = { onUnstageItem(item) },
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onUnstageItem(item)
+                                    },
                                     modifier = Modifier.size(32.dp)
                                 ) {
                                     MaterialSymbol(
@@ -201,7 +220,10 @@ fun CleanupQueueReviewSheet(
 
             // Commit Cleanup Action Button
             Button(
-                onClick = { onCommitCleanup(selectedModeIndex == 1) },
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onCommitCleanup(selectedModeIndex == 1)
+                },
                 enabled = stagedItems.isNotEmpty(),
                 shape = RoundedCornerShape(24.dp),
                 colors = ButtonDefaults.buttonColors(
@@ -228,7 +250,7 @@ fun CleanupQueueReviewSheet(
                             "Move to Recycle Bin (${FileUtils.formatFileSize(totalBytes, context)})"
                         },
                         fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.labelLarge
+                        style = MaterialTheme.typography.labelLarge.tabular()
                     )
                 }
             }

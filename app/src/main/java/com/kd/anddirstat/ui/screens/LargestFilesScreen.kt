@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -30,9 +31,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kd.anddirstat.model.CompactNode
 import com.kd.anddirstat.model.TopFileEntry
+import com.kd.anddirstat.tabular
 import com.kd.anddirstat.ui.components.AppIconView
 import com.kd.anddirstat.ui.components.MaterialSymbol
 import com.kd.anddirstat.ui.components.MediaThumbnailView
+import com.kd.anddirstat.ui.components.dynamicNavBarBottomPadding
+import com.kd.anddirstat.ui.components.verticalScrollbar
 import com.kd.anddirstat.util.FileUtils
 import java.io.File
 
@@ -46,6 +50,7 @@ fun LargestFilesScreen(
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val listState = rememberLazyListState()
 
     val appsContainer = remember(rootNode) {
         rootNode.children?.firstOrNull { it.name == "Apps & System Packages" }
@@ -94,14 +99,17 @@ fun LargestFilesScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "${allEntries.size} items • ${FileUtils.formatFileSize(totalSize, context)}",
-                            style = MaterialTheme.typography.bodySmall,
+                            text = "${FileUtils.formatCount(allEntries.size)} items • ${FileUtils.formatFileSize(totalSize, context)}",
+                            style = MaterialTheme.typography.bodySmall.tabular(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onBack()
+                    }) {
                         MaterialSymbol("arrow_back", active = true, size = 24.dp)
                     }
                 },
@@ -115,7 +123,7 @@ fun LargestFilesScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
+                .padding(top = paddingValues.calculateTopPadding())
         ) {
             // Filter chips
             Row(
@@ -130,7 +138,7 @@ fun LargestFilesScreen(
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         selectedFilter = "all"
                     },
-                    label = { Text("All (${topFiles.size + appEntries.size})") }
+                    label = { Text("All (${FileUtils.formatCount(topFiles.size + appEntries.size)})", style = MaterialTheme.typography.labelLarge.tabular()) }
                 )
                 FilterChip(
                     selected = selectedFilter == "files",
@@ -138,7 +146,7 @@ fun LargestFilesScreen(
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         selectedFilter = "files"
                     },
-                    label = { Text("Files (${topFiles.size})") }
+                    label = { Text("Files (${FileUtils.formatCount(topFiles.size)})", style = MaterialTheme.typography.labelLarge.tabular()) }
                 )
                 FilterChip(
                     selected = selectedFilter == "apps",
@@ -146,7 +154,7 @@ fun LargestFilesScreen(
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         selectedFilter = "apps"
                     },
-                    label = { Text("Apps (${appEntries.size})") }
+                    label = { Text("Apps (${FileUtils.formatCount(appEntries.size)})", style = MaterialTheme.typography.labelLarge.tabular()) }
                 )
             }
 
@@ -165,8 +173,11 @@ fun LargestFilesScreen(
                 }
             } else {
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 24.dp)
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScrollbar(listState),
+                    contentPadding = PaddingValues(bottom = dynamicNavBarBottomPadding(16.dp))
                 ) {
                     items(
                         items = allEntries,
@@ -264,7 +275,7 @@ fun LargestFilesScreen(
                                 Column(horizontalAlignment = Alignment.End) {
                                     Text(
                                         text = FileUtils.formatFileSize(entry.node.size, context),
-                                        style = MaterialTheme.typography.labelLarge,
+                                        style = MaterialTheme.typography.labelLarge.tabular(),
                                         fontWeight = FontWeight.Bold,
                                         color = if (isApp) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
                                     )

@@ -52,9 +52,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kd.anddirstat.tabular
 import com.kd.anddirstat.ui.components.DeletionProgressDialog
 import com.kd.anddirstat.ui.components.MaterialSymbol
+import com.kd.anddirstat.ui.components.dynamicNavBarBottomPadding
 import com.kd.anddirstat.util.AppNotifier
+import com.kd.anddirstat.util.FileUtils
 import com.kd.anddirstat.viewmodel.SortOption
 
 fun getGroupedItemShape(
@@ -107,13 +110,16 @@ fun CleanerScaffold(
             TopAppBar(
                 title = {
                     Text(
-                        text = if (selectedCount > 0) "$selectedCount Selected" else title,
-                        style = MaterialTheme.typography.titleLarge,
+                        text = if (selectedCount > 0) "${FileUtils.formatCount(selectedCount)} Selected" else title,
+                        style = MaterialTheme.typography.titleLarge.tabular(),
                         fontWeight = FontWeight.Bold
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onBack()
+                    }) {
                         MaterialSymbol("arrow_back", active = true, size = 24.dp)
                     }
                 },
@@ -144,9 +150,9 @@ fun CleanerScaffold(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
+                .padding(top = paddingValues.calculateTopPadding())
         ) {
-            content(paddingValues)
+            content(PaddingValues(bottom = paddingValues.calculateBottomPadding()))
 
             DeletionProgressDialog(
                 visible = isOperating,
@@ -162,7 +168,9 @@ fun CleanerScaffold(
 @Composable
 fun CleanerLoadingState(message: String = "Scanning storage...") {
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(bottom = dynamicNavBarBottomPadding(16.dp)),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -184,10 +192,12 @@ fun CleanerEmptyState(
     buttonText: String = "Back to Discover",
     onButtonClick: () -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(32.dp),
+            .padding(start = 32.dp, top = 32.dp, end = 32.dp)
+            .padding(bottom = dynamicNavBarBottomPadding(32.dp)),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -221,7 +231,10 @@ fun CleanerEmptyState(
         )
         Spacer(modifier = Modifier.height(24.dp))
         Button(
-            onClick = onButtonClick,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onButtonClick()
+            },
             shape = RoundedCornerShape(28.dp),
             modifier = Modifier
                 .fillMaxWidth()
@@ -241,6 +254,7 @@ fun CleanerBottomActionBar(
     isDestructive: Boolean = true,
     onClick: () -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
     AnimatedVisibility(
         visible = visible,
         enter = slideInVertically { it } + fadeIn(),
@@ -253,7 +267,12 @@ fun CleanerBottomActionBar(
                 .padding(16.dp)
         ) {
             Button(
-                onClick = onClick,
+                onClick = {
+                    haptic.performHapticFeedback(
+                        if (isDestructive) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove
+                    )
+                    onClick()
+                },
                 enabled = enabled,
                 shape = RoundedCornerShape(28.dp),
                 colors = ButtonDefaults.buttonColors(
@@ -282,8 +301,9 @@ fun CleanerBottomActionBar(
                     )
                     Text(
                         text = actionText,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp
+                        style = MaterialTheme.typography.labelLarge
+                            .copy(fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            .tabular()
                     )
                 }
             }
@@ -298,9 +318,13 @@ fun <T : SortOption> CleanerSortDropdown(
     onSelect: (T) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
 
     Box {
-        IconButton(onClick = { expanded = true }) {
+        IconButton(onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            expanded = true
+        }) {
             MaterialSymbol("sort", active = true, size = 22.dp)
         }
         DropdownMenu(
@@ -325,6 +349,7 @@ fun <T : SortOption> CleanerSortDropdown(
                         )
                     },
                     onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         expanded = false
                         onSelect(sort)
                     }

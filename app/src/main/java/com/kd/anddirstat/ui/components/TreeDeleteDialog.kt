@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kd.anddirstat.model.CompactNode
+import com.kd.anddirstat.tabular
 import com.kd.anddirstat.util.FileUtils
 
 @Composable
@@ -40,25 +41,25 @@ fun TreeDeleteDialog(
             Text(
                 text = when {
                     allApps && count == 1 -> "Uninstall 1 app?"
-                    allApps -> "Uninstall $count apps?"
-                    hasApps -> "Delete / Uninstall $count items?"
+                    allApps -> "Uninstall ${FileUtils.formatCount(count)} apps?"
+                    hasApps -> "Delete / Uninstall ${FileUtils.formatCount(count)} items?"
                     allAlreadyTrashed && count == 1 -> "Delete 1 item permanently?"
-                    allAlreadyTrashed -> "Delete $count items permanently?"
+                    allAlreadyTrashed -> "Delete ${FileUtils.formatCount(count)} items permanently?"
                     count == 1 -> "Move 1 item to Recycle Bin?"
-                    else -> "Move $count items to Recycle Bin?"
+                    else -> "Move ${FileUtils.formatCount(count)} items to Recycle Bin?"
                 },
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.headlineSmall.tabular(),
                 fontWeight = FontWeight.Bold
             )
         },
         text = {
             Text(
                 text = when {
-                    allApps -> "$count applications will be uninstalled from device."
-                    allAlreadyTrashed -> "This action is permanent and cannot be undone.\n\n${FileUtils.formatFileSize(totalBytes)} will be freed permanently"
-                    else -> "Selected items will be moved to the Recycle Bin.\n\n${FileUtils.formatFileSize(totalBytes)} to be moved"
+                    allApps -> "${FileUtils.formatCount(count)} applications will be uninstalled from device."
+                    allAlreadyTrashed -> "This action is permanent and cannot be undone.\n\n${FileUtils.formatFileSize(totalBytes, context)} will be freed permanently"
+                    else -> "Selected items will be moved to the Recycle Bin.\n\n${FileUtils.formatFileSize(totalBytes, context)} to be moved"
                 },
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.tabular(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         },

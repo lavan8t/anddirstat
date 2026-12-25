@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.kd.anddirstat.tabular
 import com.kd.anddirstat.util.FileUtils
 import com.kd.anddirstat.util.StorageVolumeInfo
 
@@ -140,8 +141,8 @@ fun VolumeSelectionBottomSheet(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "${FileUtils.formatFileSize(vol.freeBytes)} free of ${FileUtils.formatFileSize(vol.totalBytes)}",
-                                style = MaterialTheme.typography.bodySmall,
+                                text = "${FileUtils.formatFileSize(vol.freeBytes, context)} free of ${FileUtils.formatFileSize(vol.totalBytes, context)}",
+                                style = MaterialTheme.typography.bodySmall.tabular(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }

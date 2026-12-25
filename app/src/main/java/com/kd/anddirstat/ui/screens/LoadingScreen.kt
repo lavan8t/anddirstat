@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,6 +40,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kd.anddirstat.GoogleSansFlexFontFamily
+import com.kd.anddirstat.tabular
+import com.kd.anddirstat.ui.components.dynamicNavBarBottomPadding
+import com.kd.anddirstat.ui.components.verticalScrollbar
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -72,8 +76,14 @@ fun LoadingScreen(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 24.dp, vertical = 32.dp)
-                .alpha(0.30f),
+                .alpha(0.30f)
+                .verticalScrollbar(listState),
+            contentPadding = PaddingValues(
+                start = 24.dp,
+                top = 32.dp,
+                end = 24.dp,
+                bottom = dynamicNavBarBottomPadding(32.dp)
+            ),
             userScrollEnabled = false,
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -83,7 +93,7 @@ fun LoadingScreen(
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontFamily = GoogleSansFlexFontFamily,
                         fontSize = 12.sp
-                    ),
+                    ).tabular(),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -129,7 +139,7 @@ fun LoadingScreen(
             ) { targetPhase ->
                 Text(
                     text = targetPhase,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.tabular(),
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center
@@ -147,7 +157,7 @@ fun LoadingScreen(
             ) { targetDetail ->
                 Text(
                     text = targetDetail,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.tabular(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     maxLines = 2,

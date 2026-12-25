@@ -91,7 +91,13 @@ fun computeTreemapTiles(
             }
             list
         }
-        if (validChildren.isEmpty()) return
+        if (validChildren.isEmpty()) {
+            val pkg = if (isApp) FileUtils.extractPackageName(node) else null
+            val appDominantColor = if (pkg != null) AppIconCache.getDominantColor(pkg) else null
+            val baseColor = appDominantColor ?: getNodeColor(node, isDark)
+            tiles.add(TreemapTile(node, currentPath, l, t, w, h, isApp, pkg, baseColor, shadeColors(baseColor, isDark)))
+            return
+        }
 
         layoutSquarified(validChildren, l, t, w, h) { child, cLeft, cTop, cWidth, cHeight ->
             val childPath = if (currentPath == "Device Storage") child.name else if (currentPath.endsWith("/")) "$currentPath${child.name}" else "$currentPath/${child.name}"
@@ -153,9 +159,10 @@ fun layoutSquarified(
             }
         }
 
+        val availThickness = if (isHorizontal) curWidth else curHeight
         val rowArea = rowBytes.toDouble() * scaleFactor
         val rawThickness = rowArea / sideLength
-        val rowThickness = minOf(if (isHorizontal) curWidth else curHeight, rawThickness)
+        val rowThickness = if (endIdx == childCount) availThickness else minOf(availThickness, rawThickness)
 
         if (isHorizontal) {
             var itemTop = curTop

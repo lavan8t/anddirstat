@@ -5,6 +5,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +24,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -48,11 +52,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kd.anddirstat.tabular
+import com.kd.anddirstat.ui.components.DismissKeyboardOnScroll
 import com.kd.anddirstat.ui.components.MaterialSymbol
 import com.kd.anddirstat.ui.components.MediaThumbnailView
+import com.kd.anddirstat.ui.components.rememberClearFocusAndHideKeyboard
+import com.kd.anddirstat.ui.components.verticalScrollbar
 import com.kd.anddirstat.util.FileUtils
 import com.kd.anddirstat.viewmodel.AndroidCleanerHaptics
 import com.kd.anddirstat.viewmodel.AndroidCleanerNotifier
@@ -86,6 +95,11 @@ fun StarredFilesScreen(onBack: () -> Unit) {
 
     val selectedPaths = uiState.selectedPaths
     val filteredList = uiState.filteredItems
+    val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
+    val clearFocusAndHideKeyboard = rememberClearFocusAndHideKeyboard()
+    DismissKeyboardOnScroll(listState.isScrollInProgress)
+    DismissKeyboardOnScroll(gridState.isScrollInProgress)
 
     Scaffold(
         topBar = {
@@ -97,6 +111,8 @@ fun StarredFilesScreen(onBack: () -> Unit) {
                             onValueChange = { vm.onSearchQueryChanged(it) },
                             placeholder = { Text("Search starred files…") },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = { clearFocusAndHideKeyboard() }),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = Color.Transparent,
                                 unfocusedBorderColor = Color.Transparent
@@ -105,14 +121,15 @@ fun StarredFilesScreen(onBack: () -> Unit) {
                         )
                     } else {
                         Text(
-                            text = if (selectedPaths.isNotEmpty()) "${selectedPaths.size} Selected" else "Starred Files",
-                            style = MaterialTheme.typography.titleLarge,
+                            text = if (selectedPaths.isNotEmpty()) "${FileUtils.formatCount(selectedPaths.size)} Selected" else "Starred Files",
+                            style = MaterialTheme.typography.titleLarge.tabular(),
                             fontWeight = FontWeight.Bold
                         )
                     }
                 },
                 navigationIcon = {
                     IconButton(onClick = {
+                        clearFocusAndHideKeyboard()
                         if (uiState.isSearchActive) {
                             vm.onSearchActiveChanged(false)
                         } else {
@@ -136,7 +153,10 @@ fun StarredFilesScreen(onBack: () -> Unit) {
                         }
                     }
                     if (selectedPaths.isNotEmpty()) {
-                        IconButton(onClick = { vm.onUnstarSelected() }) {
+                        IconButton(onClick = {
+                            clearFocusAndHideKeyboard()
+                            vm.onUnstarSelected()
+                        }) {
                             MaterialSymbol(name = "star_outline", active = true, tint = MaterialTheme.colorScheme.primary)
                         }
                     }
@@ -163,13 +183,16 @@ fun StarredFilesScreen(onBack: () -> Unit) {
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "${selectedPaths.size} selected",
-                            style = MaterialTheme.typography.titleMedium,
+                            text = "${FileUtils.formatCount(selectedPaths.size)} selected",
+                            style = MaterialTheme.typography.titleMedium.tabular(),
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilledTonalButton(onClick = { vm.onUnstarSelected() }) {
+                            FilledTonalButton(onClick = {
+                                clearFocusAndHideKeyboard()
+                                vm.onUnstarSelected()
+                            }) {
                                 MaterialSymbol(name = "star_outline", active = true, size = 18.dp)
                                 Spacer(Modifier.width(6.dp))
                                 Text("Unstar")
@@ -193,6 +216,7 @@ fun StarredFilesScreen(onBack: () -> Unit) {
             )
         } else if (uiState.isGridView) {
             LazyVerticalGrid(
+                state = gridState,
                 columns = GridCells.Adaptive(150.dp),
                 contentPadding = PaddingValues(
                     top = innerPadding.calculateTopPadding() + 6.dp,
@@ -202,7 +226,9 @@ fun StarredFilesScreen(onBack: () -> Unit) {
                 ),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScrollbar(gridState)
             ) {
                 items(filteredList, key = { it.path }) { item ->
                     val isSelected = selectedPaths.contains(item.path)
@@ -221,6 +247,7 @@ fun StarredFilesScreen(onBack: () -> Unit) {
                                     if (selectedPaths.isNotEmpty()) {
                                         vm.onToggleSelected(item.path)
                                     } else if (item.exists) {
+                                        clearFocusAndHideKeyboard()
                                         vm.onOpenItem(item.path)
                                     }
                                 },
@@ -263,7 +290,7 @@ fun StarredFilesScreen(onBack: () -> Unit) {
                                 )
                                 Text(
                                     text = if (item.isDirectory) "Directory" else FileUtils.formatFileSize(item.size),
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodySmall.tabular(),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -273,6 +300,7 @@ fun StarredFilesScreen(onBack: () -> Unit) {
             }
         } else {
             LazyColumn(
+                state = listState,
                 contentPadding = PaddingValues(
                     top = innerPadding.calculateTopPadding() + 6.dp,
                     bottom = innerPadding.calculateBottomPadding() + 16.dp,
@@ -280,7 +308,9 @@ fun StarredFilesScreen(onBack: () -> Unit) {
                     end = 12.dp
                 ),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScrollbar(listState)
             ) {
                 items(filteredList, key = { it.path }) { item ->
                     val isSelected = selectedPaths.contains(item.path)
@@ -297,6 +327,7 @@ fun StarredFilesScreen(onBack: () -> Unit) {
                                     if (selectedPaths.isNotEmpty()) {
                                         vm.onToggleSelected(item.path)
                                     } else if (item.exists) {
+                                        clearFocusAndHideKeyboard()
                                         vm.onOpenItem(item.path)
                                     }
                                 },
@@ -328,7 +359,7 @@ fun StarredFilesScreen(onBack: () -> Unit) {
                                 )
                                 Text(
                                     text = if (item.isDirectory) item.path else "${FileUtils.formatFileSize(item.size)} • ${item.path}",
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodySmall.tabular(),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis

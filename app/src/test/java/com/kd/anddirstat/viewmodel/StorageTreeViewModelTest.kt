@@ -172,4 +172,49 @@ class StorageTreeViewModelTest {
         assertTrue(viewModel.uiState.value.rawScannedNode!!.children!![0].children!!.isEmpty())
         assertEquals(1, store.saveCount)
     }
+
+    @Test
+    fun testSilentScanDoesNotSetLoadingFlagsOrPublishProgress() {
+        val progress = FakeProgress()
+        val (viewModel, _, _) = viewModel(progress = progress)
+        val volume = StorageVolumeInfo("primary", "Internal", File("/storage/emulated/0"), true, false, false, 100L, 40L)
+
+        viewModel.performScan(listOf(volume), false, StorageFilterSettings(), silent = true)
+
+        assertFalse(viewModel.uiState.value.isLoading)
+        assertFalse(viewModel.uiState.value.isBackgroundScanning)
+        waitFor { viewModel.uiState.value.rawScannedNode != null }
+        assertNotNull(viewModel.uiState.value.rootNode)
+        assertEquals(100L, viewModel.uiState.value.deviceTotalBytes)
+        assertFalse(viewModel.uiState.value.isLoading)
+        assertFalse(viewModel.uiState.value.isBackgroundScanning)
+        assertTrue(progress.titles.isEmpty())
+        assertFalse(progress.finished)
+    }
+
+    @Test
+    fun testRestoreFromCacheWithVolumesTriggersSilentRefresh() {
+        fun treeOfSize(size: Long) = CompactNode("root", true, size).apply {
+            children = arrayOf(CompactNode("DCIM", true, size).apply {
+                children = arrayOf(CompactNode("photo.jpg", false, size))
+            })
+        }
+        val store = FakeTreeStore(treeOfSize(200L))
+        val progress = FakeProgress()
+        val snapshots = FakeSnapshots()
+        val viewModel = StorageTreeViewModel(
+            store, progress, FakePermissions(), FakeScanner(treeOfSize(300L)), snapshots, FakeIcons()
+        )
+        val volume = StorageVolumeInfo("primary", "Internal", File("/storage/emulated/0"), true, false, false, 100L, 40L)
+
+        viewModel.restoreOrScan(listOf(volume), false, StorageFilterSettings())
+
+        waitFor { viewModel.uiState.value.rawScannedNode?.size == 300L && snapshots.count == 1 }
+        assertEquals(300L, viewModel.uiState.value.deviceTotalBytes)
+        assertFalse(viewModel.uiState.value.isLoading)
+        assertFalse(viewModel.uiState.value.isBackgroundScanning)
+        assertTrue(progress.titles.isEmpty())
+        assertFalse(progress.finished)
+        assertEquals(1, snapshots.count)
+    }
 }

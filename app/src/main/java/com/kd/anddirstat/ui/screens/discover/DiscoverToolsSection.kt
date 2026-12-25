@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kd.anddirstat.model.AppDestinations
 import com.kd.anddirstat.ui.components.MaterialSymbol
+import com.kd.anddirstat.ui.components.rememberClearFocusAndHideKeyboard
 
 fun LazyListScope.discoverToolsSection(
     onNavigateTo: ((String) -> Unit)?
@@ -43,6 +44,8 @@ fun LazyListScope.discoverToolsSection(
     }
 
     item(key = "utility_tools_grid") {
+        val haptic = LocalHapticFeedback.current
+        val clearFocusAndHideKeyboard = rememberClearFocusAndHideKeyboard()
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
@@ -104,6 +107,8 @@ fun LazyListScope.discoverToolsSection(
 
                     Card(
                         onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            clearFocusAndHideKeyboard()
                             onNavigateTo?.invoke(AppDestinations.CLEANER_DUPLICATES)
                         },
                         shape = RoundedCornerShape(20.dp),
@@ -168,9 +173,11 @@ private fun DiscoverToolCard(
     onClick: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
+    val clearFocusAndHideKeyboard = rememberClearFocusAndHideKeyboard()
     Card(
         onClick = {
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            clearFocusAndHideKeyboard()
             onClick()
         },
         shape = RoundedCornerShape(20.dp),

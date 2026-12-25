@@ -33,7 +33,7 @@ object StorageTrendManager {
     private const val KEY_LIFETIME_FREED = "lifetime_freed_bytes"
 
     private val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-    private val dayLabelFormat = SimpleDateFormat("EEE", Locale.US)
+    private val dayLabelFormat = SimpleDateFormat("EEE", Locale.getDefault())
 
     fun recordSnapshot(context: Context, usedBytes: Long, totalBytes: Long) {
         if (usedBytes <= 0L) return
@@ -175,7 +175,6 @@ object StorageTrendManager {
 
         val result = mutableListOf<StorageChangeItem>()
         val dateFormatToday = SimpleDateFormat("EEEE", Locale.getDefault())
-        val dateFormatOlder = SimpleDateFormat("MMM d", Locale.getDefault())
 
         fun getDayLabel(timestamp: Long): String {
             if (timestamp <= 0L) return "Recently"
@@ -184,7 +183,7 @@ object StorageTrendManager {
                 0 -> "Today"
                 1 -> "Yesterday"
                 in 2..6 -> dateFormatToday.format(Date(timestamp))
-                else -> dateFormatOlder.format(Date(timestamp))
+                else -> FileUtils.formatDate(timestamp, includeTime = false)
             }
         }
 

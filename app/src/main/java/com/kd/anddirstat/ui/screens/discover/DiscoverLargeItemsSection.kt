@@ -46,9 +46,11 @@ import androidx.core.net.toUri
 import com.kd.anddirstat.model.AppDestinations
 import com.kd.anddirstat.model.CompactNode
 import com.kd.anddirstat.model.TopFileEntry
+import com.kd.anddirstat.tabular
 import com.kd.anddirstat.ui.components.AppIconView
 import com.kd.anddirstat.ui.components.MaterialSymbol
 import com.kd.anddirstat.ui.components.MediaThumbnailView
+import com.kd.anddirstat.ui.components.rememberClearFocusAndHideKeyboard
 import com.kd.anddirstat.util.AppNotifier
 import com.kd.anddirstat.util.FavoritesManager
 import com.kd.anddirstat.util.FileMaintenanceEngine
@@ -109,6 +111,7 @@ fun LazyListScope.discoverLargeItemsSection(
 
     item(key = "large_items_more_button") {
         val haptic = LocalHapticFeedback.current
+        val clearFocusAndHideKeyboard = rememberClearFocusAndHideKeyboard()
         Spacer(modifier = Modifier.height(4.dp))
         Row(
             modifier = Modifier
@@ -119,6 +122,7 @@ fun LazyListScope.discoverLargeItemsSection(
             TextButton(
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    clearFocusAndHideKeyboard()
                     onNavigateTo?.invoke(AppDestinations.LARGEST_FILES)
                 }
             ) {
@@ -147,6 +151,7 @@ private fun DiscoverLargeItemRow(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
+    val clearFocusAndHideKeyboard = rememberClearFocusAndHideKeyboard()
 
     val pkgName = remember(entry.node, entry.path) {
         FileUtils.extractPackageName(entry.node, entry.path, context)
@@ -191,6 +196,7 @@ private fun DiscoverLargeItemRow(
                     .background(MaterialTheme.colorScheme.errorContainer)
                     .clickable {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        clearFocusAndHideKeyboard()
                         scope.launch { offsetX.animateTo(0f) }
                         if (isApp) {
                             val targetPkg = pkgName ?: entry.node.name
@@ -267,6 +273,7 @@ private fun DiscoverLargeItemRow(
                         if (isSelectionMode) {
                             onToggleSelect()
                         } else if (isApp && pkgName != null) {
+                            clearFocusAndHideKeyboard()
                             try {
                                 context.startActivity(
                                     Intent(
@@ -276,6 +283,7 @@ private fun DiscoverLargeItemRow(
                                 )
                             } catch (_: Exception) {}
                         } else {
+                            clearFocusAndHideKeyboard()
                             onNodeClick(entry.node, entry.path)
                         }
                     }
@@ -332,7 +340,7 @@ private fun DiscoverLargeItemRow(
 
                 Text(
                     text = FileUtils.formatFileSize(entry.node.size, context),
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelLarge.tabular(),
                     fontWeight = FontWeight.Bold,
                     color = if (isApp) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
                 )

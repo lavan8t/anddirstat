@@ -30,6 +30,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.kd.anddirstat.tabular
 import com.kd.anddirstat.util.FileUtils
 
 /**
@@ -143,14 +144,14 @@ fun SelectionActionBar(
     val labels: @Composable () -> Unit = {
         Column(horizontalAlignment = Alignment.Start) {
             Text(
-                text = "$selectedCount selected",
-                style = countTextStyle,
+                text = "${FileUtils.formatCount(selectedCount)} selected",
+                style = countTextStyle.tabular(),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 text = FileUtils.formatFileSize(totalBytes, context),
-                style = sizeTextStyle,
+                style = sizeTextStyle.tabular(),
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

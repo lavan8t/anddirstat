@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kd.anddirstat.model.TopFileEntry
+import com.kd.anddirstat.tabular
 import com.kd.anddirstat.ui.components.MaterialSymbol
 import com.kd.anddirstat.ui.components.SelectionActionBar
 import com.kd.anddirstat.util.FileUtils
@@ -46,6 +47,8 @@ fun BoxScope.DiscoverSelectionBar(
             onClear = onClearSelection,
             onAction = onDeleteClick,
             clearTooltip = "Clear selection",
+            countTextStyle = MaterialTheme.typography.titleMedium.tabular(),
+            sizeTextStyle = MaterialTheme.typography.bodyMedium.tabular(),
             actionTextStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp)
         )
     }
@@ -59,6 +62,7 @@ fun DiscoverDeleteConfirmDialog(
 ) {
     val context = LocalContext.current
     val count = selectedEntries.size
+    val formattedCount = FileUtils.formatCount(count)
     val totalBytes = selectedEntries.sumOf { it.node.size }
     val hasApps = selectedEntries.any { FileUtils.extractPackageName(it.node, it.path, context) != null }
     val allApps = selectedEntries.all { FileUtils.extractPackageName(it.node, it.path, context) != null }
@@ -78,12 +82,12 @@ fun DiscoverDeleteConfirmDialog(
             Text(
                 text = when {
                     allApps && count == 1 -> "Uninstall 1 app?"
-                    allApps -> "Uninstall $count apps?"
-                    hasApps -> "Delete / Uninstall $count items?"
+                    allApps -> "Uninstall $formattedCount apps?"
+                    hasApps -> "Delete / Uninstall $formattedCount items?"
                     allAlreadyTrashed && count == 1 -> "Delete 1 item permanently?"
-                    allAlreadyTrashed -> "Delete $count items permanently?"
+                    allAlreadyTrashed -> "Delete $formattedCount items permanently?"
                     count == 1 -> "Move 1 item to Recycle Bin?"
-                    else -> "Move $count items to Recycle Bin?"
+                    else -> "Move $formattedCount items to Recycle Bin?"
                 },
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold
@@ -92,11 +96,11 @@ fun DiscoverDeleteConfirmDialog(
         text = {
             Text(
                 text = when {
-                    allApps -> "$count applications will be uninstalled from device."
-                    allAlreadyTrashed -> "This action is permanent and cannot be undone.\n\n${FileUtils.formatFileSize(totalBytes)} will be freed permanently"
-                    else -> "Selected items will be moved to the Recycle Bin.\n\n${FileUtils.formatFileSize(totalBytes)} to be moved"
+                    allApps -> "$formattedCount applications will be uninstalled from device."
+                    allAlreadyTrashed -> "This action is permanent and cannot be undone.\n\n${FileUtils.formatFileSize(totalBytes, context)} will be freed permanently"
+                    else -> "Selected items will be moved to the Recycle Bin.\n\n${FileUtils.formatFileSize(totalBytes, context)} to be moved"
                 },
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.tabular(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         },

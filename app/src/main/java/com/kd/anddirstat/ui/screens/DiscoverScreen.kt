@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -29,6 +30,11 @@ import com.kd.anddirstat.model.CompactNode
 import com.kd.anddirstat.model.TopFileEntry
 import com.kd.anddirstat.scanner.StorageFilterHelper
 import com.kd.anddirstat.ui.components.DeletionProgressDialog
+import com.kd.anddirstat.ui.components.DismissKeyboardOnScroll
+import com.kd.anddirstat.ui.components.dynamicNavBarBottomPadding
+import com.kd.anddirstat.ui.components.rememberClearFocusAndHideKeyboard
+import com.kd.anddirstat.ui.components.topScrollFade
+import com.kd.anddirstat.ui.components.verticalScrollbar
 import com.kd.anddirstat.ui.screens.discover.DiscoverDeleteConfirmDialog
 import com.kd.anddirstat.ui.screens.discover.DiscoverSelectionBar
 import com.kd.anddirstat.ui.screens.discover.SearchFilterCategory
@@ -169,13 +175,22 @@ fun DiscoverView(
     onNodesDeleted: (Set<CompactNode>) -> Unit = {},
     onRefresh: () -> Unit = {},
     onNavigateTo: ((String) -> Unit)? = null,
+    scrollToTopTrigger: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+    val clearFocusAndHideKeyboard = rememberClearFocusAndHideKeyboard()
     var selectedEntries by remember(rootNode, searchQuery) { mutableStateOf(setOf<TopFileEntry>()) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(scrollToTopTrigger) {
+        if (scrollToTopTrigger > 0) listState.animateScrollToItem(0)
+    }
+
+    DismissKeyboardOnScroll(listState.isScrollInProgress)
 
     var isDeleting by remember { mutableStateOf(false) }
     var deleteCurrentCount by remember { mutableIntStateOf(0) }
@@ -254,8 +269,11 @@ fun DiscoverView(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Transparent),
-            contentPadding = PaddingValues(bottom = 116.dp)
+                .background(Color.Transparent)
+                .verticalScrollbar(listState)
+                .topScrollFade(listState.canScrollBackward),
+            state = listState,
+            contentPadding = PaddingValues(bottom = dynamicNavBarBottomPadding(76.dp))
         ) {
             if (isSearchActive || searchQuery.isNotBlank()) {
                 discoverSearchResultsSection(
@@ -301,7 +319,10 @@ fun DiscoverView(
         DiscoverSelectionBar(
             selectedEntries = selectedEntries,
             onClearSelection = { selectedEntries = emptySet() },
-            onDeleteClick = { showDeleteDialog = true }
+            onDeleteClick = {
+                clearFocusAndHideKeyboard()
+                showDeleteDialog = true
+            }
         )
 
         if (showDeleteDialog && selectedEntries.isNotEmpty()) {

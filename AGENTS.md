@@ -24,3 +24,13 @@ Single-context repository layout (`GLOSSARY.md` + `docs/adr/`). See `docs/agents
 - **Canvas Bottleneck Avoidance**: Never revert to looping `Canvas.drawRect` or software bitmap generation for treemap tiles. 50,000 Compose/Skia JNI calls per frame choke the main UI thread (~100ms/frame). OpenGL ES 3.0 instancing executes in **~0.3ms** on the GPU, guaranteeing rock-solid 60–120 FPS.
 - **Compose Overlay Layer**: Gestures, selection spring physics, and popups live in a lightweight Compose overlay directly on top of the `GLSurfaceView`.
 
+## UI Polish & Formatting Standards
+
+- **Shared UI helpers live in `app/src/main/java/com/kd/anddirstat/ui/components/UiPolishHelpers.kt`** — reuse them instead of rebuilding scroll/inset/keyboard behavior:
+  - `verticalScrollbar`, `horizontalScrollFade`, `topScrollFade` — scrollbar and edge-fade modifiers.
+  - `DismissKeyboardOnScroll`, `rememberClearFocusAndHideKeyboard` — hide the keyboard on scroll or focus loss.
+  - `ScrollChipIntoView` — bring a selected chip into view.
+  - `dynamicNavBarBottomPadding`, `dynamicStatusBarTopPadding` — insets that respect system bars.
+- **Locale-aware formatting only** — use `FileUtils.formatFileSize(bytes, context)`, `FileUtils.formatCount(...)`, `FileUtils.formatPercent(...)`, and `FileUtils.formatDate(...)` for all UI display strings. No `Locale.US` and no hardcoded date/time skeletons (`"MMM d"`, `"EEE"`, etc.) in user-facing text; `Locale.US` is reserved for internal storage keys such as the `"date"` key in `StorageTrendManager`.
+- **Tabular numerals** — apply `TextStyle.tabular()` (defined in `Theme.kt`) to dynamic or column-aligned numbers so digits stay aligned. `AndDirStatTheme` clamps font scaling to `0.85f..1.35f`; do not bypass this clamp for individual text.
+

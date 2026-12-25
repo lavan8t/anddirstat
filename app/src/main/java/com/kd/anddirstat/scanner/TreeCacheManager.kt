@@ -51,9 +51,14 @@ object TreeCacheManager {
         }
     }
 
+    /**
+     * Loads the persisted tree. Age is ignored by default: an old tree is still far cheaper than
+     * a full rescan, and freshness is handled by silent background refreshes in the view model.
+     * Pass an explicit [maxAgeMs] only for callers that intentionally require a recent tree.
+     */
     suspend fun loadTree(
         context: Context,
-        maxAgeMs: Long = DEFAULT_CACHE_EXPIRY_MS
+        maxAgeMs: Long = Long.MAX_VALUE
     ): CompactNode? = withContext(Dispatchers.IO) {
         val file = File(context.filesDir, CACHE_FILE_NAME)
         if (!file.exists() || !file.canRead() || file.length() < 16) return@withContext null
@@ -74,7 +79,7 @@ object TreeCacheManager {
 
                 val timestamp = input.readLong()
                 val age = System.currentTimeMillis() - timestamp
-                if (age > maxAgeMs || age < 0) {
+                if (age > maxAgeMs) {
                     file.delete()
                     return@withContext null
                 }
@@ -84,6 +89,20 @@ object TreeCacheManager {
         } catch (_: Exception) {
             try { file.delete() } catch (_: Exception) {}
             null
+        }
+    }
+
+    /** Timestamp of the cached tree, or -1L when there is no readable valid cache. */
+    suspend fun getCacheTimestampMs(context: Context): Long = withContext(Dispatchers.IO) {
+        val file = File(context.filesDir, CACHE_FILE_NAME)
+        if (!file.exists() || !file.canRead() || file.length() < 16) return@withContext -1L
+        try {
+            DataInputStream(BufferedInputStream(FileInputStream(file), 256 * 1024)).use { input ->
+                if (input.readInt() != MAGIC_HEADER || input.readInt() != CACHE_VERSION) return@withContext -1L
+                input.readLong()
+            }
+        } catch (_: Exception) {
+            -1L
         }
     }
 

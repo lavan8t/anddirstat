@@ -3,6 +3,8 @@ package com.kd.anddirstat.ui.components
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -11,6 +13,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -25,6 +28,7 @@ fun DiscoverSearchTopAppBar(
     onSearchActiveChange: (Boolean) -> Unit,
     onBack: () -> Unit
 ) {
+    val clearFocusAndHideKeyboard = rememberClearFocusAndHideKeyboard()
     TopAppBar(
         windowInsets = if (isLandscape) WindowInsets(0, 0, 0, 0) else TopAppBarDefaults.windowInsets,
         title = {
@@ -41,6 +45,7 @@ fun DiscoverSearchTopAppBar(
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             if (isSearchActive || query.isNotEmpty()) {
+                                clearFocusAndHideKeyboard()
                                 onSearchActiveChange(false)
                                 onQueryChange("")
                             } else {
@@ -61,6 +66,8 @@ fun DiscoverSearchTopAppBar(
                         value = query,
                         onValueChange = onQueryChange,
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { clearFocusAndHideKeyboard() }),
                         textStyle = MaterialTheme.typography.bodyLarge.copy(
                             color = MaterialTheme.colorScheme.onSurface,
                             fontSize = 16.sp
@@ -84,6 +91,7 @@ fun DiscoverSearchTopAppBar(
                         IconButton(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                clearFocusAndHideKeyboard()
                                 onQueryChange("")
                             },
                             modifier = Modifier.size(30.dp)

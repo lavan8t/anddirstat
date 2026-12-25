@@ -21,11 +21,14 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.ExperimentalTextApi
@@ -40,6 +43,8 @@ import androidx.core.view.WindowCompat
 import com.google.android.material.color.utilities.Hct
 import com.google.android.material.color.utilities.SchemeVibrant
 import com.google.android.material.color.utilities.MaterialDynamicColors
+
+fun TextStyle.tabular(): TextStyle = copy(fontFeatureSettings = "tnum")
 
 enum class AppTheme(val key: String, val title: String) {
     SYSTEM("system", "System"),
@@ -379,11 +384,19 @@ fun AndDirStatTheme(
         }
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        motionScheme = MotionScheme.expressive(),
-        shapes = Material3Shapes,
-        typography = Material3Typography,
-        content = content
-    )
+    val currentDensity = LocalDensity.current
+    CompositionLocalProvider(
+        LocalDensity provides Density(
+            density = currentDensity.density,
+            fontScale = currentDensity.fontScale.coerceIn(0.85f, 1.35f)
+        )
+    ) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            motionScheme = MotionScheme.expressive(),
+            shapes = Material3Shapes,
+            typography = Material3Typography,
+            content = content
+        )
+    }
 }

@@ -1,5 +1,6 @@
 package com.kd.anddirstat.scanner
 
+import java.text.NumberFormat
 import java.util.Locale
 
 class ScanEtaEstimator(
@@ -75,7 +76,10 @@ class ScanEtaEstimator(
     fun getFormattedSpeed(): String {
         val mbps = smoothedBytesPerSec / (1024.0 * 1024.0)
         return if (mbps >= 0.1) {
-            String.format(Locale.US, "%.1f MB/s", mbps)
+            NumberFormat.getNumberInstance(Locale.getDefault()).apply {
+                minimumFractionDigits = 1
+                maximumFractionDigits = 1
+            }.format(mbps) + " MB/s"
         } else {
             ""
         }

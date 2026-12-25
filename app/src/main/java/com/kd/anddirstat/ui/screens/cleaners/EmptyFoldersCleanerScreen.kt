@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -31,7 +32,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kd.anddirstat.ui.components.MaterialSymbol
+import com.kd.anddirstat.ui.components.verticalScrollbar
 import com.kd.anddirstat.util.FavoritesManager
+import com.kd.anddirstat.util.FileUtils
 import com.kd.anddirstat.viewmodel.AndroidCleanerDeleter
 import com.kd.anddirstat.viewmodel.AndroidEmptyFolderSource
 import com.kd.anddirstat.viewmodel.CleanerViewModelFactory
@@ -55,6 +58,7 @@ fun EmptyFoldersCleanerView(onBack: () -> Unit) {
     LaunchedEffect(Unit) { vm.onScan() }
 
     val selectedFolders = uiState.selection.selectedPaths
+    val listState = rememberLazyListState()
 
     CleanerScaffold(
         title = "Empty Folders",
@@ -70,13 +74,13 @@ fun EmptyFoldersCleanerView(onBack: () -> Unit) {
                 CleanerBottomActionBar(
                     visible = true,
                     enabled = selectedFolders.isNotEmpty(),
-                    actionText = if (selectedFolders.isNotEmpty()) "Delete (${selectedFolders.size})" else "Delete",
+                    actionText = if (selectedFolders.isNotEmpty()) "Delete (${FileUtils.formatCount(selectedFolders.size)})" else "Delete",
                     isDestructive = true,
                     onClick = { vm.onDeleteSelected() }
                 )
             }
         }
-    ) {
+    ) { innerPadding ->
         when {
             uiState.isScanning -> CleanerLoadingState("Scanning storage for empty folders...")
             uiState.folders.isEmpty() -> CleanerEmptyState(
@@ -88,10 +92,17 @@ fun EmptyFoldersCleanerView(onBack: () -> Unit) {
             else -> {
                 Column(modifier = Modifier.fillMaxSize()) {
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                            .fillMaxWidth()
+                            .verticalScrollbar(listState),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            top = 8.dp,
+                            end = 16.dp,
+                            bottom = innerPadding.calculateBottomPadding() + 16.dp
+                        ),
                         verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         itemsIndexed(uiState.folders, key = { _, file -> file.absolutePath }) { index, file ->

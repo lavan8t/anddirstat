@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val SCAN_PUBLISH_INTERVAL_MS = 250L
+private const val LAZY_REFRESH_MIN_INTERVAL_MS = 500L
 private const val SCAN_PHASE_START = "Scanning Storage..."
 private const val SCAN_DETAIL_START = "Reading volumes & indexing directories"
 private const val SCAN_PHASE_FINALIZING = "Finalizing Storage Tree..."
@@ -51,6 +52,15 @@ class StorageTreeViewModel(
     val uiState: StateFlow<StorageTreeUiState> = _uiState.asStateFlow()
 
     private var scanJob: Job? = null
+    private var lastScanCompletedAtMs = 0L
+    private var pendingSilentArgs: Triple<List<StorageVolumeInfo>, Boolean, StorageFilterSettings>? = null
+
+    // android.jar stubs throw in local unit tests; wall clock is an adequate fallback there.
+    private fun nowElapsedMs(): Long = try {
+        SystemClock.elapsedRealtime()
+    } catch (_: RuntimeException) {
+        System.currentTimeMillis()
+    }
 
     fun restoreOrScan(
         volumes: List<StorageVolumeInfo>,
@@ -59,29 +69,41 @@ class StorageTreeViewModel(
     ) {
         if (_uiState.value.rootNode != null) return
         viewModelScope.launch(Dispatchers.Default) {
-            _uiState.update {
-                it.copy(
-                    isLoading = true,
-                    scanPhase = "Restoring storage map...",
-                    scanDetail = "Loading saved data...",
-                    scanProgress = 0
-                )
-            }
+            // Do not flip isLoading before the cache check: that flashes the full-screen scanner.
             val cached = withContext(Dispatchers.IO) { treeStore.load() }
             if (cached != null) {
-                withContext(Dispatchers.IO) { warmAppIcons(cached) }
-                val (filtered, stats, top) = filterTree(cached, settings)
+                val filtered = StorageFilterHelper.filterStorageTree(
+                    cached,
+                    settings.showFreeSpace,
+                    settings.showSystemApps,
+                    settings.showHiddenFiles,
+                    settings.showSystemOS,
+                    cached.size
+                )
                 _uiState.update {
                     it.copy(
                         rawScannedNode = cached,
                         deviceTotalBytes = cached.size,
                         rootNode = filtered,
-                        extensionStats = stats,
-                        topFiles = top,
-                        isLoading = false
+                        isLoading = false,
+                        isBackgroundScanning = false
                     )
                 }
+                refreshLazilyIfNeeded(volumes, scanApps, settings)
+                launch(Dispatchers.IO) { warmAppIcons(cached) }
+                if (filtered != null) {
+                    val statsDeferred = async(Dispatchers.Default) { StorageFilterHelper.aggregateExtensionStats(filtered) }
+                    val topDeferred = async(Dispatchers.Default) { StorageFilterHelper.aggregateTopFiles(filtered) }
+                    val stats = statsDeferred.await()
+                    val top = topDeferred.await()
+                    _uiState.update { state ->
+                        if (state.rootNode === filtered) {
+                            state.copy(extensionStats = stats, topFiles = top)
+                        } else state
+                    }
+                }
             } else if (volumes.isNotEmpty()) {
+                _uiState.update { it.copy(isLoading = true) }
                 performScan(volumes, scanApps, settings)
             } else {
                 _uiState.update { it.copy(isLoading = false) }
@@ -89,64 +111,129 @@ class StorageTreeViewModel(
         }
     }
 
+    /** Silent, cooldown-gated refresh for on-resume checks; never shows scanner UI. */
+    fun refreshLazilyIfNeeded(
+        volumes: List<StorageVolumeInfo>,
+        scanApps: Boolean,
+        settings: StorageFilterSettings,
+        minIntervalMs: Long = LAZY_REFRESH_MIN_INTERVAL_MS
+    ) {
+        if (volumes.isEmpty() || !permissions.storageAllowed()) return
+        if (scanJob?.isActive == true) {
+            pendingSilentArgs = Triple(volumes, scanApps, settings)
+            return
+        }
+        val now = nowElapsedMs()
+        if (lastScanCompletedAtMs > 0L && now - lastScanCompletedAtMs < minIntervalMs) return
+        performScan(volumes, scanApps, settings, silent = true)
+    }
+
     fun performScan(
         volumesToScan: List<StorageVolumeInfo>,
         scanApps: Boolean,
-        settings: StorageFilterSettings
+        settings: StorageFilterSettings,
+        silent: Boolean = false
     ) {
         val effectiveScanApps = scanApps && permissions.usageAllowed()
         if (!permissions.storageAllowed() || (volumesToScan.isEmpty() && !effectiveScanApps)) return
-
-        val hasTree = _uiState.value.rootNode != null
-        _uiState.update {
-            it.copy(
-                isLoading = !hasTree,
-                isBackgroundScanning = hasTree,
-                scanPhase = SCAN_PHASE_START,
-                scanDetail = SCAN_DETAIL_START,
-                scanProgress = 0
-            )
+        if (silent && scanJob?.isActive == true) {
+            pendingSilentArgs = Triple(volumesToScan, scanApps, settings)
+            return
         }
 
-        progressSink.update(SCAN_PHASE_START, SCAN_DETAIL_START, 0, 100, true)
+        if (!silent) {
+            pendingSilentArgs = null
+            val hasTree = _uiState.value.rootNode != null
+            _uiState.update {
+                it.copy(
+                    isLoading = !hasTree,
+                    isBackgroundScanning = hasTree,
+                    scanPhase = SCAN_PHASE_START,
+                    scanDetail = SCAN_DETAIL_START,
+                    scanProgress = 0
+                )
+            }
+            progressSink.update(SCAN_PHASE_START, SCAN_DETAIL_START, 0, 100, true)
+        }
+
         scanJob?.cancel()
         scanJob = viewModelScope.launch(Dispatchers.Default) {
             var lastPublishMs = 0L
             val scanned = scanner.scan(volumesToScan, includeFreeSpace = true, scanApps = effectiveScanApps) { phase, detail, progress, max ->
-                val now = SystemClock.elapsedRealtime()
-                if (now - lastPublishMs >= SCAN_PUBLISH_INTERVAL_MS) {
-                    lastPublishMs = now
-                    _uiState.update { it.copy(scanPhase = phase, scanDetail = detail, scanProgress = progress) }
-                    progressSink.update(phase, detail, progress, max, false)
+                if (!silent) {
+                    val now = nowElapsedMs()
+                    if (now - lastPublishMs >= SCAN_PUBLISH_INTERVAL_MS) {
+                        lastPublishMs = now
+                        _uiState.update { it.copy(scanPhase = phase, scanDetail = detail, scanProgress = progress) }
+                        progressSink.update(phase, detail, progress, max, false)
+                    }
                 }
             }
 
-            _uiState.update {
-                it.copy(
-                    rawScannedNode = scanned,
-                    deviceTotalBytes = scanned.size,
-                    scanPhase = SCAN_PHASE_FINALIZING,
-                    scanDetail = SCAN_DETAIL_FINALIZING,
-                    scanProgress = 100
+            if (silent) {
+                val filtered = StorageFilterHelper.filterStorageTree(
+                    scanned,
+                    settings.showFreeSpace,
+                    settings.showSystemApps,
+                    settings.showHiddenFiles,
+                    settings.showSystemOS,
+                    scanned.size
                 )
-            }
-            progressSink.update(SCAN_PHASE_FINALIZING, SCAN_DETAIL_FINALIZING, 100, 100, false)
+                _uiState.update {
+                    it.copy(
+                        rawScannedNode = scanned,
+                        deviceTotalBytes = scanned.size,
+                        rootNode = filtered
+                    )
+                }
+                launch(Dispatchers.IO) { warmAppIcons(scanned) }
+                if (filtered != null) {
+                    viewModelScope.launch(Dispatchers.Default) {
+                        val statsDeferred = async { StorageFilterHelper.aggregateExtensionStats(filtered) }
+                        val topDeferred = async { StorageFilterHelper.aggregateTopFiles(filtered) }
+                        val stats = statsDeferred.await()
+                        val top = topDeferred.await()
+                        _uiState.update { state ->
+                            if (state.rootNode === filtered) {
+                                state.copy(extensionStats = stats, topFiles = top)
+                            } else state
+                        }
+                    }
+                }
+            } else {
+                _uiState.update {
+                    it.copy(
+                        rawScannedNode = scanned,
+                        deviceTotalBytes = scanned.size,
+                        scanPhase = SCAN_PHASE_FINALIZING,
+                        scanDetail = SCAN_DETAIL_FINALIZING,
+                        scanProgress = 100
+                    )
+                }
+                progressSink.update(SCAN_PHASE_FINALIZING, SCAN_DETAIL_FINALIZING, 100, 100, false)
 
-            withContext(Dispatchers.IO) { warmAppIcons(scanned) }
-            val (filtered, computedStats, computedTopFiles) = filterTree(scanned, settings)
-            _uiState.update {
-                it.copy(
-                    rootNode = filtered,
-                    extensionStats = computedStats,
-                    topFiles = computedTopFiles,
-                    isLoading = false,
-                    isBackgroundScanning = false
-                )
+                withContext(Dispatchers.IO) { warmAppIcons(scanned) }
+                val (filtered, computedStats, computedTopFiles) = filterTree(scanned, settings)
+                _uiState.update {
+                    it.copy(
+                        rootNode = filtered,
+                        extensionStats = computedStats,
+                        topFiles = computedTopFiles,
+                        isLoading = false,
+                        isBackgroundScanning = false
+                    )
+                }
+                progressSink.finish()
             }
-            progressSink.finish()
 
+            lastScanCompletedAtMs = nowElapsedMs()
             launch(Dispatchers.IO) {
                 snapshots.record(scanned.size, scanned.size)
+            }
+            val queued = pendingSilentArgs
+            pendingSilentArgs = null
+            if (queued != null) {
+                performScan(queued.first, queued.second, queued.third, silent = true)
             }
         }
     }

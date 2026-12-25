@@ -38,6 +38,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kd.anddirstat.tabular
+import com.kd.anddirstat.util.FileUtils
 
 /**
  * Compact floating Material 3 Expressive Background Scanning Banner.
@@ -124,8 +126,8 @@ fun ScanningBanner(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "$progressPercent%",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    text = FileUtils.formatPercent(progressPercent / 100.0, decimals = 0),
+                                    style = MaterialTheme.typography.labelSmall.tabular(),
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.primary,
                                     fontSize = 11.sp

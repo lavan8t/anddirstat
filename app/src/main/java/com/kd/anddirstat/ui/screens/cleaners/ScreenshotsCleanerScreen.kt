@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -64,9 +65,11 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kd.anddirstat.tabular
 import com.kd.anddirstat.ui.components.MaterialSymbol
 import com.kd.anddirstat.ui.components.MediaThumbnailCache
 import com.kd.anddirstat.ui.components.MediaThumbnailView
+import com.kd.anddirstat.ui.components.verticalScrollbar
 import com.kd.anddirstat.util.FavoritesManager
 import com.kd.anddirstat.util.FileUtils
 import com.kd.anddirstat.viewmodel.AndroidCleanerDeleter
@@ -169,6 +172,7 @@ fun ScreenshotsCleanerView(onBack: () -> Unit) {
     // Gesture/animation state stays in the View; only screen state lives in the ViewModel.
     val animOffsetX = remember { Animatable(0f) }
     var isDragging by remember { mutableStateOf(false) }
+    val gridState = rememberLazyGridState()
 
     LaunchedEffect(uiState.currentIndex, uiState.items) {
         if (uiState.items.isNotEmpty()) {
@@ -230,14 +234,14 @@ fun ScreenshotsCleanerView(onBack: () -> Unit) {
                 CleanerBottomActionBar(
                     visible = true,
                     enabled = selectedPaths.isNotEmpty(),
-                    actionText = if (selectedPaths.isNotEmpty()) "Clean ${FileUtils.formatFileSize(totalSelectedGridSize)} (${selectedPaths.size})" else "Clean",
+                    actionText = if (selectedPaths.isNotEmpty()) "Clean ${FileUtils.formatFileSize(totalSelectedGridSize)} (${FileUtils.formatCount(selectedPaths.size)})" else "Clean",
                     actionIcon = "delete",
                     isDestructive = true,
                     onClick = { vm.onBatchDelete() }
                 )
             }
         }
-    ) {
+    ) { innerPadding ->
         when {
             uiState.isScanning -> CleanerLoadingState("Scanning for screenshots...")
             uiState.items.isEmpty() -> CleanerEmptyState(
@@ -248,11 +252,19 @@ fun ScreenshotsCleanerView(onBack: () -> Unit) {
             )
             uiState.isGridView -> {
                 LazyVerticalGrid(
+                    state = gridState,
                     columns = GridCells.Adaptive(110.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(
+                        start = 12.dp,
+                        top = 8.dp,
+                        end = 12.dp,
+                        bottom = innerPadding.calculateBottomPadding() + 16.dp
+                    ),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScrollbar(gridState)
                 ) {
                     items(uiState.items, key = { it.path }) { item ->
                         val isSelected = selectedPaths.contains(item.path)
@@ -306,7 +318,7 @@ fun ScreenshotsCleanerView(onBack: () -> Unit) {
                                 ) {
                                     Text(
                                         text = FileUtils.formatFileSize(item.size),
-                                        style = MaterialTheme.typography.labelSmall,
+                                        style = MaterialTheme.typography.labelSmall.tabular(),
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
@@ -332,8 +344,8 @@ fun ScreenshotsCleanerView(onBack: () -> Unit) {
                             verticalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "${uiState.currentIndex + 1} of ${uiState.items.size} remaining",
-                                style = MaterialTheme.typography.labelMedium,
+                                text = "${FileUtils.formatCount(uiState.currentIndex + 1)} of ${FileUtils.formatCount(uiState.items.size)} remaining",
+                                style = MaterialTheme.typography.labelMedium.tabular(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontWeight = FontWeight.Medium
                             )
@@ -492,7 +504,7 @@ fun ScreenshotsCleanerView(onBack: () -> Unit) {
                                 Spacer(Modifier.height(2.dp))
                                 Text(
                                     text = FileUtils.formatFileSize(currentItem.size),
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.bodyMedium.tabular(),
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.primary
                                 )

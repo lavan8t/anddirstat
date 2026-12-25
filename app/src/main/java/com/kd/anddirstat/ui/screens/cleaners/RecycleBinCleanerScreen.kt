@@ -23,7 +23,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -49,8 +51,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kd.anddirstat.tabular
 import com.kd.anddirstat.ui.components.MaterialSymbol
 import com.kd.anddirstat.ui.components.MediaThumbnailView
+import com.kd.anddirstat.ui.components.verticalScrollbar
 import com.kd.anddirstat.util.FileUtils
 import com.kd.anddirstat.viewmodel.AndroidCleanerDeleter
 import com.kd.anddirstat.viewmodel.AndroidCleanerHaptics
@@ -60,9 +64,6 @@ import com.kd.anddirstat.viewmodel.AndroidTrashSource
 import com.kd.anddirstat.viewmodel.CleanerViewModelFactory
 import com.kd.anddirstat.viewmodel.RecycleBinViewModel
 import com.kd.anddirstat.viewmodel.TrashSort
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 @Composable
 fun RecycleBinCleanerView(onBack: () -> Unit) {
@@ -85,7 +86,8 @@ fun RecycleBinCleanerView(onBack: () -> Unit) {
 
     LaunchedEffect(Unit) { vm.onScan() }
 
-    val dateFormat = remember { SimpleDateFormat("MMM dd, yyyy • HH:mm", Locale.getDefault()) }
+    val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
     val selectedFiles = uiState.selection.selectedPaths
     val totalSelectedBytes = remember(uiState.items, selectedFiles) {
         uiState.items.filter { it.path in selectedFiles }.sumOf { it.size }
@@ -141,7 +143,12 @@ fun RecycleBinCleanerView(onBack: () -> Unit) {
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 MaterialSymbol("restore_from_trash", active = true, size = 20.dp)
-                                Text("Restore (${selectedFiles.size})", fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = "Restore (${FileUtils.formatCount(selectedFiles.size)})",
+                                    style = MaterialTheme.typography.labelLarge
+                                        .copy(fontWeight = FontWeight.Bold)
+                                        .tabular()
+                                )
                             }
                         }
 
@@ -168,7 +175,7 @@ fun RecycleBinCleanerView(onBack: () -> Unit) {
                 }
             }
         }
-    ) {
+    ) { innerPadding ->
         when {
             uiState.isLoading -> CleanerLoadingState("Scanning recycle bin...")
             uiState.items.isEmpty() -> CleanerEmptyState(
@@ -179,11 +186,19 @@ fun RecycleBinCleanerView(onBack: () -> Unit) {
             )
             uiState.isGridView -> {
                 LazyVerticalGrid(
+                    state = gridState,
                     columns = GridCells.Adaptive(150.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(
+                        start = 12.dp,
+                        top = 8.dp,
+                        end = 12.dp,
+                        bottom = innerPadding.calculateBottomPadding() + 16.dp
+                    ),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScrollbar(gridState)
                 ) {
                     items(uiState.items, key = { it.path }) { item ->
                         val isSelected = selectedFiles.contains(item.path)
@@ -234,7 +249,7 @@ fun RecycleBinCleanerView(onBack: () -> Unit) {
                                     )
                                     Text(
                                         text = FileUtils.formatFileSize(item.size),
-                                        style = MaterialTheme.typography.bodySmall,
+                                        style = MaterialTheme.typography.bodySmall.tabular(),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -245,9 +260,17 @@ fun RecycleBinCleanerView(onBack: () -> Unit) {
             }
             else -> {
                 LazyColumn(
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    state = listState,
+                    contentPadding = PaddingValues(
+                        start = 12.dp,
+                        top = 8.dp,
+                        end = 12.dp,
+                        bottom = innerPadding.calculateBottomPadding() + 16.dp
+                    ),
                     verticalArrangement = Arrangement.spacedBy(3.dp),
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScrollbar(listState)
                 ) {
                     itemsIndexed(uiState.items, key = { _, it -> it.path }) { index, item ->
                         val isSelected = selectedFiles.contains(item.path)
@@ -291,8 +314,8 @@ fun RecycleBinCleanerView(onBack: () -> Unit) {
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "${FileUtils.formatFileSize(item.size)} • ${dateFormat.format(Date(item.lastModified))}",
-                                        style = MaterialTheme.typography.bodySmall,
+                                        text = "${FileUtils.formatFileSize(item.size)} • ${FileUtils.formatDate(item.lastModified, includeTime = true)}",
+                                        style = MaterialTheme.typography.bodySmall.tabular(),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis

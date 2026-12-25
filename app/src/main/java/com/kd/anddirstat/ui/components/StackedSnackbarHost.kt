@@ -29,6 +29,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import com.kd.anddirstat.util.AppNotifier
 import kotlinx.coroutines.delay
@@ -47,12 +49,19 @@ fun StackedSnackbarHost(
 ) {
     val items = remember { mutableStateListOf<StackedSnackbarItem>() }
     val idCounter = remember { AtomicLong(0) }
+    val haptic = LocalHapticFeedback.current
 
     LaunchedEffect(Unit) {
         AppNotifier.messages.collect { message ->
             val newItem = StackedSnackbarItem(id = idCounter.incrementAndGet(), message = message)
             items.clear()
             items.add(newItem)
+            val lower = message.lowercase()
+            val isFailure = listOf("block", "fail", "error", "denied", "cannot", "not found", "no application")
+                .any { lower.contains(it) }
+            haptic.performHapticFeedback(
+                if (isFailure) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove
+            )
         }
     }
 
